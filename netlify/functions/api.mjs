@@ -6,7 +6,7 @@ import { processBatch, transport } from '../lib/jobs.mjs'
 
 export default async function handler(req, context) {
   try {
-    const c = settings(process.env)
+    const c = settings(process.env, context)
     const db = await database(c)
     const clientIp =
       context?.ip ||

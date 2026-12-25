@@ -23,7 +23,7 @@ export function safeErrorCode(err) {
   return 'ERR_INTERNAL'
 }
 
-const SIMPLE_EMAIL = /^[^\s@<>()[\]\\,;:\s"]+@[^\s@<>()[\]\\,;:\s"]{2,}$/
+const SIMPLE_EMAIL = /^[^\s@<>()[\]\\,;:\s"]+@[^\s@<>()[\]\\,;:\s"]+\.[^\s@<>()[\]\\,;:\s"]{2,}$/
 
 export function parseRecipients(env = process.env, strict = false) {
   const raw1 = typeof env.NOTIFY_RECIPIENT_1 === 'string' ? env.NOTIFY_RECIPIENT_1.trim() : ''
@@ -57,15 +57,35 @@ export function checkKeys(k) {
   }
 }
 
-export function settings(env = process.env) {
-  const isNetlify = env.NETLIFY === 'true' || Boolean(env.CONTEXT)
-  const isProdContext = env.CONTEXT === 'production'
-  const strict = isNetlify || env.NODE_ENV === 'production'
+export function settings(env = process.env, runtimeContext = undefined) {
+  // Detect hosted Netlify / Lambda runtime even when build-time CONTEXT / NETLIFY vars are absent at function runtime.
+  const isHosted =
+    Boolean(
+      env.NETLIFY ||
+        env.CONTEXT ||
+        env.SITE_ID ||
+        env.URL ||
+        env.AWS_LAMBDA_FUNCTION_NAME ||
+        env.LAMBDA_TASK_ROOT ||
+        env.NETLIFY_DATABASE_URL ||
+        env.NETLIFY_DB_URL ||
+        runtimeContext?.deploy?.context ||
+        runtimeContext?.site?.id,
+    ) && env.NETLIFY_LOCAL !== 'true'
+
+  const contextName =
+    runtimeContext?.deploy?.context ||
+    env.KAI_CONTEXT ||
+    env.CONTEXT ||
+    (isHosted ? 'deploy-preview' : env.NODE_ENV === 'production' ? 'production' : 'development')
+
+  const isProdContext = contextName === 'production'
+  const strict = isHosted || env.NODE_ENV === 'production'
 
   let keys
   if (strict) {
+    // Fail closed in any hosted or production environment: never fall back to ephemeral keys.
     if (!env.KAI_KEYS) throw Error('Missing KAI_KEYS')
-    if (!env.NETLIFY_DATABASE_URL && !env.DATABASE_URL) throw Error('Missing database connection string')
     keys = JSON.parse(env.KAI_KEYS)
   } else {
     keys = env.KAI_KEYS ? JSON.parse(env.KAI_KEYS) : fresh()
@@ -73,7 +93,12 @@ export function settings(env = process.env) {
   checkKeys(keys)
 
   const recipients = parseRecipients(env, strict)
-  const originCandidates = [env.PUBLIC_ORIGIN, env.DEPLOY_PRIME_URL, env.URL]
+  const originCandidates = [
+    env.PUBLIC_ORIGIN,
+    env.DEPLOY_PRIME_URL,
+    env.URL,
+    runtimeContext?.site?.url,
+  ]
     .filter((v) => typeof v === 'string' && v.trim().length > 0)
     .map((v) => new URL(v.trim()).origin)
 
@@ -84,8 +109,8 @@ export function settings(env = process.env) {
   return {
     prod: isProdContext,
     strict,
-    isNetlify,
-    context: env.CONTEXT || (env.NODE_ENV === 'production' ? 'production' : 'development'),
+    isHosted,
+    context: contextName,
     mailApproved: isProdContext && env.MAIL_ENABLED === 'approved',
     keys,
     recipients,

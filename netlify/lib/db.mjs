@@ -4,11 +4,25 @@ import { fileURLToPath } from 'node:url'
 import { id, seal, open, requireOk, hash } from './security.mjs'
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url))
-const MIGRATIONS_DIR = path.resolve(LIB_DIR, '../migrations')
-const MIGRATIONS = ['001.sql', '002_v15.sql']
+const MIGRATIONS_DIR = path.resolve(LIB_DIR, '../database/migrations')
+const MIGRATIONS = ['202612260001_v14_base.sql', '202612260002_v15_outbox.sql']
 
 let cachedPool = null
 let cachedDsn = null
+
+async function resolveConnectionString(env) {
+  if (env.NETLIFY_DATABASE_URL || env.NETLIFY_DB_URL || env.DATABASE_URL) {
+    return env.NETLIFY_DATABASE_URL || env.NETLIFY_DB_URL || env.DATABASE_URL
+  }
+  try {
+    const { getConnectionString } = await import('@netlify/database')
+    const url = getConnectionString()
+    if (url) return url
+  } catch {
+    // Fallback handled below
+  }
+  return ''
+}
 
 export async function database(c, options = {}) {
   const wrap = (d) => async (sql, args = []) => (await d.query(sql, args)).rows
@@ -31,7 +45,7 @@ export async function database(c, options = {}) {
     return { tx, q, close: () => mem.close(), migrate }
   }
 
-  const dsn = c.env.NETLIFY_DATABASE_URL || c.env.DATABASE_URL
+  const dsn = await resolveConnectionString(c.env)
   if (!dsn) throw Error('Database connection string missing')
 
   const { Pool } = await import('pg')

@@ -5,7 +5,7 @@
 
 [functions]
   node_bundler = "esbuild"
-  included_files = ["netlify/migrations/*.sql"]
+  included_files = ["netlify/database/migrations/*.sql"]
 
 # Explicit API guard: unmatched /api/* paths must never fall through to SPA HTML
 [[redirects]]

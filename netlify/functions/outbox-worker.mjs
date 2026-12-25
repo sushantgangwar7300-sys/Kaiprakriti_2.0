@@ -2,9 +2,9 @@ import { settings, safeErrorCode } from '../lib/security.mjs'
 import { database } from '../lib/db.mjs'
 import { processBatch, transport } from '../lib/jobs.mjs'
 
-export default async function handler() {
+export default async function handler(_req, context) {
   try {
-    const c = settings(process.env)
+    const c = settings(process.env, context)
     // Fail closed in Deploy Previews before touching the DB so preview DB can stay asleep
     if (!c.mailApproved) {
       return

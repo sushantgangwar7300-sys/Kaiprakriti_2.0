@@ -1,12 +1,12 @@
 import { settings, safeErrorCode } from '../lib/security.mjs'
 import { database, healthCheck } from '../lib/db.mjs'
 
-export default async function handler(req) {
+export default async function handler(req, context) {
   if (!['GET', 'HEAD'].includes(req.method)) {
     return new Response(null, { status: 405 })
   }
   try {
-    const c = settings(process.env)
+    const c = settings(process.env, context)
     const db = await database(c)
     await healthCheck(db, 2000)
     return new Response(req.method === 'HEAD' ? null : JSON.stringify({ ok: true, db: 'ready' }), {

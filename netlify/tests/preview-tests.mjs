@@ -5,31 +5,49 @@ import { fileURLToPath } from 'node:url'
 import { fresh, id, random, settings, parseRecipients } from '../lib/security.mjs'
 import { database, createAccount, backup, restore, maintain } from '../lib/db.mjs'
 import { handleApi, PUBLIC_SOURCES } from '../lib/api.mjs'
+import healthHandler from '../functions/health.mjs'
 import { run, processBatch, transport, createRateLimiter } from '../lib/jobs.mjs'
 import { sign } from '../lib/academy.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
-// 1. Fail-closed checks for Netlify env, two distinct recipients, and Deploy Preview mail guard
+// 1. Fail-closed checks for Netlify env (even when build-time CONTEXT/NETLIFY are absent at function runtime!)
 assert.throws(() => settings({ NETLIFY: 'true', CONTEXT: 'production' }))
+assert.throws(() => settings({ AWS_LAMBDA_FUNCTION_NAME: 'api', URL: 'https://deploy-preview-1--kaiprakritinew.netlify.app' }))
+assert.throws(() => settings({ SITE_ID: 'site-123' }))
 assert.throws(() =>
   parseRecipients({ NOTIFY_RECIPIENT_1: 'dup@example.invalid', NOTIFY_RECIPIENT_2: 'DUP@example.invalid' }, true),
 )
 assert.throws(() => parseRecipients({ NOTIFY_RECIPIENT_1: 'onlyone@example.invalid' }, true))
 
-const previewCfg = settings({
-  NETLIFY: 'true',
-  CONTEXT: 'deploy-preview',
-  NODE_ENV: 'production',
+// Hosted runtime with KAI_KEYS & recipients but no CONTEXT env defaults to deploy-preview & fails mail closed
+const hostedDefaultCfg = settings({
+  AWS_LAMBDA_FUNCTION_NAME: 'api',
+  URL: 'https://deploy-preview-1--kaiprakritinew.netlify.app',
   KAI_KEYS: JSON.stringify(fresh()),
-  NETLIFY_DATABASE_URL: 'postgres://user:pass@localhost:5432/preview',
-  DEPLOY_PRIME_URL: 'https://deploy-preview-1--kaiprakritinew.netlify.app',
   NOTIFY_RECIPIENT_1: 'ops-1@example.invalid',
   NOTIFY_RECIPIENT_2: 'ops-2@example.invalid',
-  MAIL_ENABLED: 'approved', // Must STILL fail closed in deploy-preview!
+  MAIL_ENABLED: 'approved',
 })
-assert.equal(previewCfg.mailApproved, false, 'MAIL_ENABLED must fail closed in deploy-preview')
-assert.equal(await transport(previewCfg), null, 'Preview transport must be null')
+assert.equal(hostedDefaultCfg.isHosted, true)
+assert.equal(hostedDefaultCfg.context, 'deploy-preview')
+assert.equal(hostedDefaultCfg.mailApproved, false, 'MAIL_ENABLED must fail closed in hosted non-production runtime')
+assert.equal(await transport(hostedDefaultCfg), null, 'Preview transport must be null')
+
+// Verify /health returns 503 when hosted runtime lacks KAI_KEYS
+const savedLambda = process.env.AWS_LAMBDA_FUNCTION_NAME
+const savedKeys = process.env.KAI_KEYS
+process.env.AWS_LAMBDA_FUNCTION_NAME = 'health'
+delete process.env.KAI_KEYS
+const healthFail = await healthHandler(new Request('https://deploy-preview-1--kaiprakritinew.netlify.app/health'), {})
+assert.equal(healthFail.status, 503)
+if (savedLambda === undefined) delete process.env.AWS_LAMBDA_FUNCTION_NAME
+else process.env.AWS_LAMBDA_FUNCTION_NAME = savedLambda
+if (savedKeys !== undefined) process.env.KAI_KEYS = savedKeys
+
+// Verify official Netlify Database migration files exist
+assert(fs.existsSync(path.join(ROOT, 'netlify/database/migrations/202612260001_v14_base.sql')))
+assert(fs.existsSync(path.join(ROOT, 'netlify/database/migrations/202612260002_v15_outbox.sql')))
 
 // 2. Verify netlify.toml deep-link rewrites cover all 18 public routes without catch-all /* swallowing API 404s
 const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8')
