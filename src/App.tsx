@@ -3,174 +3,286 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { PageId } from './types';
-import { Navbar } from './components/Navbar';
-import { Footer } from './components/Footer';
-import { GeminiChatbot } from './components/GeminiChatbot';
+import { V14_ADVISORY_SERVICES, V14_INSIGHTS } from './data/v14Content';
 
-// 5 Main Pages + Admin Pages
-import { HomePage } from './pages/HomePage';
-import { AboutPage } from './pages/AboutPage';
-import { ServicesPage } from './pages/ServicesPage';
-import { BlogPage } from './pages/BlogPage';
-import { ContactPage } from './pages/ContactPage';
+// V14 Frontend Pages (18 linked routes)
+import { V14HomePage } from './pages/v14/V14HomePage';
+import { V14AdvisoryPage } from './pages/v14/V14AdvisoryPage';
+import { V14AdvisoryDetailPage } from './pages/v14/V14AdvisoryDetailPage';
+import { V14AcademyPage } from './pages/v14/V14AcademyPage';
+import { V14AcademyCbamPage } from './pages/v14/V14AcademyCbamPage';
+import { V14InsightsPage } from './pages/v14/V14InsightsPage';
+import { V14InsightDetailPage } from './pages/v14/V14InsightDetailPage';
+import { V14NewsPage } from './pages/v14/V14NewsPage';
+import { V14FaqsPage } from './pages/v14/V14FaqsPage';
+import { V14ContactPage } from './pages/v14/V14ContactPage';
+
+// Preserved Admin Portal Pages
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 
+const LEGACY_HTML_ROUTES: Record<string, string> = {
+  '/index.html': '/',
+  '/advisory.html': '/advisory',
+  '/advisory-cbam.html': '/advisory/cbam',
+  '/advisory-brsr.html': '/advisory/brsr',
+  '/advisory-ghg-accounting.html': '/advisory/ghg-accounting',
+  '/advisory-carbon-projects.html': '/advisory/carbon-projects',
+  '/advisory-esg-training.html': '/advisory/esg-training',
+  '/advisory-esg.html': '/advisory/esg',
+  '/academy.html': '/academy',
+  '/academy-cbam.html': '/academy/cbam',
+  '/insights.html': '/insights',
+  '/insights-cbam-buyer-request.html': '/insights/cbam-buyer-request',
+  '/insights-scope-3-purchases-freight.html': '/insights/scope-3-purchases-freight',
+  '/insights-workforce-reporting.html': '/insights/workforce-reporting',
+  '/insights-brsr-evidence.html': '/insights/brsr-evidence',
+  '/news.html': '/news',
+  '/faqs.html': '/faqs',
+  '/contact.html': '/contact',
+};
+
+function normalizePath(rawPath: string): string {
+  const withoutHash = rawPath.split('#')[0] || '/';
+  const cleaned = withoutHash.length > 1 && withoutHash.endsWith('/')
+    ? withoutHash.slice(0, -1)
+    : withoutHash;
+  return LEGACY_HTML_ROUTES[cleaned] ?? cleaned;
+}
+
+function getPageTitle(pathname: string): string {
+  if (pathname === '/') return 'Kai Prakriti — Sustainability & ESG Advisory';
+  if (pathname === '/advisory') return 'Advisory Services — Kai Prakriti';
+  if (pathname.startsWith('/advisory/')) {
+    const slug = pathname.slice('/advisory/'.length);
+    const service = V14_ADVISORY_SERVICES.find((s) => s.slug === slug);
+    return service ? `${service.title} — Kai Prakriti` : 'Advisory Services — Kai Prakriti';
+  }
+  if (pathname === '/academy') return 'Academy — Kai Prakriti';
+  if (pathname === '/academy/cbam') return 'CBAM Masterclass — Kai Prakriti Academy';
+  if (pathname === '/insights') return 'Insights — Kai Prakriti';
+  if (pathname.startsWith('/insights/')) {
+    const slug = pathname.slice('/insights/'.length);
+    const insight = V14_INSIGHTS.find((i) => i.slug === slug);
+    return insight ? `${insight.title} — Kai Prakriti` : 'Insights — Kai Prakriti';
+  }
+  if (pathname === '/news') return 'News — Kai Prakriti';
+  if (pathname === '/faqs') return 'FAQs — Kai Prakriti';
+  if (pathname === '/contact') return 'Contact — Kai Prakriti';
+  if (pathname === '/admin-login') return 'Admin Login — Kai Prakriti';
+  if (pathname === '/admin') return 'Admin Dashboard — Kai Prakriti';
+  return 'Kai Prakriti — Sustainability & ESG Advisory';
+}
+
+function mapAdminPageToPath(page: PageId): string {
+  switch (page) {
+    case 'services':
+      return '/advisory';
+    case 'blog':
+      return '/insights';
+    case 'contact':
+      return '/contact';
+    case 'admin':
+      return '/admin';
+    case 'admin-login':
+      return '/admin-login';
+    case 'about':
+    case 'home':
+    default:
+      return '/';
+  }
+}
+
 export default function App() {
-  // Current page state
-  const [currentPage, setCurrentPage] = useState<PageId>('home');
-  const [prefilledServiceId, setPrefilledServiceId] = useState<string>('ghg-accounting');
-  const [targetBlogSlug, setTargetBlogSlug] = useState<string | undefined>(undefined);
+  const [pathname, setPathname] = useState<string>(() =>
+    typeof window !== 'undefined' ? normalizePath(window.location.pathname) : '/'
+  );
+  const [search, setSearch] = useState<string>(() =>
+    typeof window !== 'undefined' ? window.location.search : ''
+  );
 
   // Admin authentication state
   const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
     try {
       return localStorage.getItem('kai_prakriti_admin_auth') === 'true';
-    } catch (e) {
+    } catch {
       return false;
     }
   });
 
-  // Ensure clean, business-friendly light styling on document element
+  // Sync browser back/forward navigation
   useEffect(() => {
-    document.documentElement.classList.remove('dark');
+    const onPopState = () => {
+      setPathname(normalizePath(window.location.pathname));
+      setSearch(window.location.search);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  // Track Google Analytics pageviews on route/page state changes
+  // Ensure canonical path if a legacy .html URL is visited directly
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raw = window.location.pathname;
+    const normalized = normalizePath(raw);
+    if (raw !== normalized) {
+      window.history.replaceState({}, '', `${normalized}${window.location.search}${window.location.hash}`);
+    }
+  }, []);
+
+  // Update document title & GA4 pageview on route change
+  useEffect(() => {
+    const title = getPageTitle(pathname);
+    document.title = title;
+
     if (typeof window !== 'undefined' && (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag) {
-      const pagePath = currentPage === 'home' ? '/' : `/${currentPage}`;
       (window as unknown as { gtag: (...args: unknown[]) => void }).gtag('config', 'G-KKZN6CKBR3', {
-        page_path: pagePath,
-        page_title: `Kai Prakriti — ${currentPage.charAt(0).toUpperCase() + currentPage.slice(1)}`,
+        page_path: `${pathname}${search}`,
+        page_title: title,
       });
     }
-  }, [currentPage]);
+  }, [pathname, search]);
 
-  const handleNavigate = (page: PageId, extraParam?: string) => {
-    if (page === 'contact' && extraParam) {
-      setPrefilledServiceId(extraParam);
-    }
-    if (page === 'blog' && extraParam) {
-      setTargetBlogSlug(extraParam);
-    } else if (page === 'blog') {
-      setTargetBlogSlug(undefined);
-    }
-    if (page === 'services' && extraParam) {
-      setPrefilledServiceId(extraParam);
+  const navigate = useCallback((target: string) => {
+    if (!target) return;
+    if (/^(mailto:|tel:|https?:\/\/)/.test(target)) {
+      window.location.href = target;
+      return;
     }
 
-    setCurrentPage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+    const qIdx = target.indexOf('?');
+    const hashIdx = target.indexOf('#');
+    const pathEnd = qIdx >= 0 ? qIdx : hashIdx >= 0 ? hashIdx : target.length;
+    const rawPath = target.slice(0, pathEnd) || '/';
+    const rest = target.slice(pathEnd);
+    const nextSearch = qIdx >= 0 ? (hashIdx > qIdx ? target.slice(qIdx, hashIdx) : target.slice(qIdx)) : '';
+    const nextHash = hashIdx >= 0 ? target.slice(hashIdx) : '';
+    const nextPath = normalizePath(rawPath);
+    const fullUrl = `${nextPath}${rest}`;
+
+    if (typeof window !== 'undefined') {
+      window.history.pushState({}, '', fullUrl);
+    }
+    setPathname(nextPath);
+    setSearch(nextSearch);
+
+    if (nextHash) {
+      window.setTimeout(() => {
+        const el = document.getElementById(nextHash.slice(1));
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth' });
+        } else {
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }
+      }, 40);
+    } else {
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    }
+  }, []);
+
+  const handleAdminNavigate = useCallback(
+    (page: PageId) => {
+      navigate(mapAdminPageToPath(page));
+    },
+    [navigate]
+  );
 
   const handleAdminLoginSuccess = () => {
     setIsAdminAuthenticated(true);
     try {
       localStorage.setItem('kai_prakriti_admin_auth', 'true');
-    } catch (e) {}
-    setCurrentPage('admin');
+    } catch {
+      // ignore storage errors
+    }
+    navigate('/admin');
   };
 
   const handleAdminLogout = () => {
     setIsAdminAuthenticated(false);
     try {
       localStorage.removeItem('kai_prakriti_admin_auth');
-    } catch (e) {}
-    setCurrentPage('home');
+    } catch {
+      // ignore storage errors
+    }
+    navigate('/');
   };
 
-  return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden bg-white text-[#2F3020] font-sans selection:bg-[#D96846]/30 selection:text-[#2F3020] flex flex-col relative">
-      {/* 1. Primary Navigation Bar (Centric Consulting Style) */}
-      <Navbar
-        currentPage={currentPage}
-        onNavigate={handleNavigate}
-      />
+  // Admin routes render outside .kp-v14 so Tailwind admin UI stays untouched
+  if (pathname === '/admin-login') {
+    return (
+      <div className="min-h-screen w-full bg-white text-[#2F3020] font-sans">
+        <AdminLoginPage
+          theme="verdant"
+          mode="light"
+          onLoginSuccess={handleAdminLoginSuccess}
+          onNavigate={handleAdminNavigate}
+        />
+      </div>
+    );
+  }
 
-      {/* 2. Dynamic Page View Routing */}
-      <main className="w-full max-w-full flex-1 overflow-x-hidden min-h-[70vh]">
-        {currentPage === 'home' && (
-          <HomePage
-            onNavigate={handleNavigate}
-          />
-        )}
-
-        {currentPage === 'about' && (
-          <AboutPage
-            onNavigate={handleNavigate}
-          />
-        )}
-
-        {currentPage === 'services' && (
-          <ServicesPage
+  if (pathname === '/admin') {
+    return (
+      <div className="min-h-screen w-full bg-white text-[#2F3020] font-sans">
+        {isAdminAuthenticated ? (
+          <AdminDashboardPage
             theme="verdant"
             mode="light"
-            onNavigate={handleNavigate}
-            preselectedServiceId={prefilledServiceId}
+            onLogout={handleAdminLogout}
+            onNavigate={handleAdminNavigate}
           />
-        )}
-
-        {currentPage === 'blog' && (
-          <BlogPage
-            theme="verdant"
-            mode="light"
-            onNavigate={handleNavigate}
-            targetPostSlug={targetBlogSlug}
-          />
-        )}
-
-        {currentPage === 'contact' && (
-          <ContactPage
-            theme="verdant"
-            mode="light"
-            onNavigate={handleNavigate}
-            prefilledServiceId={prefilledServiceId}
-          />
-        )}
-
-        {currentPage === 'admin-login' && (
+        ) : (
           <AdminLoginPage
             theme="verdant"
             mode="light"
             onLoginSuccess={handleAdminLoginSuccess}
-            onNavigate={handleNavigate}
+            onNavigate={handleAdminNavigate}
           />
         )}
+      </div>
+    );
+  }
 
-        {currentPage === 'admin' && (
-          isAdminAuthenticated ? (
-            <AdminDashboardPage
-              theme="verdant"
-              mode="light"
-              onLogout={handleAdminLogout}
-              onNavigate={handleNavigate}
-            />
-          ) : (
-            <AdminLoginPage
-              theme="verdant"
-              mode="light"
-              onLoginSuccess={handleAdminLoginSuccess}
-              onNavigate={handleNavigate}
-            />
-          )
-        )}
-      </main>
+  // V14 Route Resolution
+  let view: React.ReactNode;
 
-      {/* 3. Executive AI ESG Copilot Assistant */}
-      <GeminiChatbot
-        theme="verdant"
-        mode="light"
-        onNavigateToService={(serviceId) => handleNavigate('services', serviceId)}
-      />
+  if (pathname === '/') {
+    view = <V14HomePage onNavigate={navigate} />;
+  } else if (pathname === '/advisory') {
+    view = <V14AdvisoryPage onNavigate={navigate} />;
+  } else if (pathname.startsWith('/advisory/')) {
+    const slug = pathname.slice('/advisory/'.length);
+    const service = V14_ADVISORY_SERVICES.find((s) => s.slug === slug);
+    view = service ? (
+      <V14AdvisoryDetailPage service={service} onNavigate={navigate} />
+    ) : (
+      <V14AdvisoryPage onNavigate={navigate} />
+    );
+  } else if (pathname === '/academy') {
+    view = <V14AcademyPage onNavigate={navigate} />;
+  } else if (pathname === '/academy/cbam') {
+    view = <V14AcademyCbamPage onNavigate={navigate} />;
+  } else if (pathname === '/insights') {
+    view = <V14InsightsPage onNavigate={navigate} />;
+  } else if (pathname.startsWith('/insights/')) {
+    const slug = pathname.slice('/insights/'.length);
+    const insight = V14_INSIGHTS.find((i) => i.slug === slug);
+    view = insight ? (
+      <V14InsightDetailPage insight={insight} onNavigate={navigate} />
+    ) : (
+      <V14InsightsPage onNavigate={navigate} />
+    );
+  } else if (pathname === '/news') {
+    view = <V14NewsPage onNavigate={navigate} />;
+  } else if (pathname === '/faqs') {
+    view = <V14FaqsPage onNavigate={navigate} />;
+  } else if (pathname === '/contact') {
+    view = <V14ContactPage queryString={search} onNavigate={navigate} />;
+  } else {
+    view = <V14HomePage onNavigate={navigate} />;
+  }
 
-      {/* 4. Business-Friendly Footer */}
-      <Footer
-        onNavigate={handleNavigate}
-      />
-
-    </div>
-  );
+  return <div className="kp-v14">{view}</div>;
 }

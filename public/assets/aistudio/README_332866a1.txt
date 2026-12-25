@@ -1,0 +1,27 @@
+Kai Prakriti V14 | Public frontend
+
+Extract the whole ZIP, then open index.html in your browser. Keep assets/ alongside the HTML files. No installation or server required. The HTML files also work together under a static hosting subfolder. This private preview keeps noindex.
+
+Forms validate locally. Nothing is stored or sent. Use sample information only. External references, email and WhatsApp links require their respective apps or internet access. The checkout required a signed-in learner in V14, so this public export excludes it along with account screens and server functionality.
+
+For AI Studio, edit these rendered pages directly. Each includes its CSS and browser scripts. For shared templates see edition.js, v14/pages.js, v14/theme.css and the root content and CSS modules in the separate V14 Source ZIP. Keep source credits and review dates before launch.
+
+Original route  →  file
+/  →  index.html
+/advisory  →  advisory.html
+/academy  →  academy.html
+/academy/cbam  →  academy-cbam.html
+/insights  →  insights.html
+/insights/cbam-buyer-request  →  insights-cbam-buyer-request.html
+/insights/scope-3-purchases-freight  →  insights-scope-3-purchases-freight.html
+/insights/workforce-reporting  →  insights-workforce-reporting.html
+/insights/brsr-evidence  →  insights-brsr-evidence.html
+/faqs  →  faqs.html
+/contact  →  contact.html
+/advisory/carbon-projects  →  advisory-carbon-projects.html
+/advisory/cbam  →  advisory-cbam.html
+/advisory/brsr  →  advisory-brsr.html
+/advisory/ghg-accounting  →  advisory-ghg-accounting.html
+/advisory/esg-training  →  advisory-esg-training.html
+/advisory/esg  →  advisory-esg.html
+/news  →  news.html
