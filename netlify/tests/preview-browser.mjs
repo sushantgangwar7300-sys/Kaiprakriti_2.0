@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
+const require = createRequire(import.meta.url)
+const { chromium } = require('C:/Users/susha/Kaiprakriti_2.0/review/node_modules/playwright-core')
+import { ZodError } from 'zod'
+import { fresh, random } from '../lib/security.mjs'
+import { database, healthCheck, createAccount } from '../lib/db.mjs'
+import { handleApi, PUBLIC_SOURCES } from '../lib/api.mjs'
+import { settings } from '../lib/security.mjs'
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
+const DIST = path.join(ROOT, 'dist')
+const MIME = {
+  html: 'text/html; charset=utf-8',
+  js: 'text/javascript; charset=utf-8',
+  css: 'text/css; charset=utf-8',
+  svg: 'image/svg+xml',
+  jpg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  mp4: 'video/mp4',
+  json: 'application/json; charset=utf-8',
+}
+
+const SPA_ROUTES = new Set([...PUBLIC_SOURCES, '/admin', '/admin-login'])
+
+const c = settings({
+  NODE_ENV: 'development',
+  KAI_KEYS: JSON.stringify(fresh()),
+  PUBLIC_ORIGIN: 'http://127.0.0.1:4194',
+  NOTIFY_RECIPIENT_1: 'notify-1@example.invalid',
+  NOTIFY_RECIPIENT_2: 'notify-2@example.invalid',
+})
+const db = await database(c, { memory: true })
+const adminPass = random()
+await createAccount(db, 'ops-test', adminPass, 'admin')
+
+const server = http.createServer(async (req, res) => {
+  const urlObj = new URL(req.url || '/', 'http://127.0.0.1:4194')
+  const cleanPath = urlObj.pathname.length > 1 ? urlObj.pathname.replace(/\/+$/, '') : urlObj.pathname
+
+  if (cleanPath === '/health') {
+    res.writeHead(200, { 'Content-Type': MIME.json })
+    return res.end(JSON.stringify({ ok: true }))
+  }
+  if (cleanPath === '/ready') {
+    await healthCheck(db, 2000)
+    res.writeHead(200, { 'Content-Type': MIME.json })
+    return res.end(JSON.stringify({ ok: true, db: 'ready' }))
+  }
+
+  if (cleanPath.startsWith('/api/v1/')) {
+    try {
+      const chunks = []
+      for await (const ch of req) chunks.push(ch)
+      const bodyBuf = Buffer.concat(chunks)
+      const webReq = new Request(`http://${req.headers.host}${req.url}`, {
+        method: req.method,
+        headers: req.headers,
+        body: req.method === 'POST' ? bodyBuf : undefined,
+      })
+      const webRes = await handleApi(db, c, webReq, { clientIp: '127.0.0.1' })
+      const outHeaders = {}
+      for (const [k, v] of webRes.headers.entries()) {
+        if (k.toLowerCase() === 'set-cookie') {
+          outHeaders[k] = webRes.headers.getSetCookie ? webRes.headers.getSetCookie() : v
+        } else {
+          outHeaders[k] = v
+        }
+      }
+      res.writeHead(webRes.status, outHeaders)
+      return res.end(Buffer.from(await webRes.arrayBuffer()))
+    } catch (err) {
+      const status = err?.status || (err instanceof ZodError || err instanceof SyntaxError ? 400 : 500)
+      res.writeHead(status, { 'Content-Type': MIME.json })
+      return res.end(JSON.stringify({ error: status === 404 ? 'Not Found' : 'Request declined' }))
+    }
+  }
+
+  if (SPA_ROUTES.has(cleanPath)) {
+    res.writeHead(200, { 'Content-Type': MIME.html })
+    return res.end(fs.readFileSync(path.join(DIST, 'index.html')))
+  }
+
+  const candidate = path.resolve(DIST, cleanPath.slice(1))
+  if (candidate.startsWith(DIST) && fs.existsSync(candidate) && fs.lstatSync(candidate).isFile()) {
+    const ext = candidate.split('.').pop()?.toLowerCase() || ''
+    res.writeHead(200, { 'Content-Type': MIME[ext] || 'application/octet-stream' })
+    return fs.createReadStream(candidate).pipe(res)
+  }
+
+  res.writeHead(404)
+  res.end('Not Found')
+})
+
+await new Promise((r) => server.listen(0, '127.0.0.1', r))
+const port = server.address().port
+const origin = `http://127.0.0.1:${port}`
+c.origins = [origin]
+
+const browser = await chromium.launch({ channel: 'msedge' })
+try {
+  // Verify unmatched /api/v1/unknown returns 404 JSON (never swallowed by SPA)
+  const api404 = await fetch(`${origin}/api/v1/does-not-exist`)
+  assert.equal(api404.status, 404)
+
+  for (const width of [390, 1440]) {
+    const page = await browser.newPage({ viewport: { width, height: 860 } })
+    const errors = []
+    page.on('response', (r) => {
+      if (r.status() >= 400 && !r.url().includes('/api/v1/lead') && !r.url().includes('/api/v1/google-token/status')) {
+        errors.push(`${r.status()} ${r.url()}`)
+      }
+    })
+    page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+
+    // All 18 public routes: initial load + browser reload (200 OK, zero overflow)
+    for (const route of PUBLIC_SOURCES) {
+      const r1 = await page.goto(`${origin}${route}`, { waitUntil: 'domcontentloaded' })
+      assert.equal(r1?.status(), 200, `Initial load failed for ${route}`)
+      const r2 = await page.reload({ waitUntil: 'domcontentloaded' })
+      assert.equal(r2?.status(), 200, `Refresh failed for ${route}`)
+      const noOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)
+      assert(noOverflow, `Overflow on ${route} at ${width}px`)
+    }
+
+    if (width === 390) {
+      // 1. Failure check: invalid / rejected submission must NOT show Thank You card
+      await page.goto(`${origin}/contact`, { waitUntil: 'networkidle' })
+      await page.locator('form.glass input[name=person]').fill('A') // too short (<2 chars) -> server 400
+      await page.locator('form.glass input[name=email]').fill('fail@example.invalid')
+      await page.locator('form.glass textarea[name=message]').fill('Testing error state')
+      await page.locator('form.glass input[name=consent]').check()
+      await page.locator('form.glass button[type=submit]').click()
+      await page.locator('form.glass output[role=alert]').waitFor({ timeout: 5000 })
+      assert.equal(await page.locator('.interest-thanks').count(), 0, 'Thank You card must not render on failed save')
+
+      // 2. Valid contact submission -> Thank You card only after persistence
+      await page.locator('form.glass input[name=person]').fill('Synthetic Contact')
+      await page.locator('form.glass button[type=submit]').click()
+      const contactThanks = page.locator('.interest-thanks[role=status]')
+      await contactThanks.waitFor({ timeout: 8000 })
+      await contactThanks.getByText(/Thank you, Synthetic/).waitFor()
+
+      // 3. Valid course interest submission on / -> Thank You card only after persistence
+      await page.goto(`${origin}/`, { waitUntil: 'networkidle' })
+      await page.locator('form.interest input[name=learner]').fill('Synthetic Learner')
+      await page.locator('form.interest input[name=email]').fill('learner@example.invalid')
+      await page.locator('form.interest input[name=phone]').fill('+91 90000 00002')
+      await page.locator('form.interest input[name=role]').fill('ESG Manager')
+      await page.locator('form.interest input[name=consent]').check()
+      await page.locator('form.interest button[type=submit]').click()
+      const courseThanks = page.locator('.interest-thanks[role=status]')
+      await courseThanks.waitFor({ timeout: 8000 })
+      await courseThanks.getByText(/Thank you, Synthetic/).waitFor()
+
+      const dbLeads = await db.q('select * from leads')
+      assert.equal(dbLeads.length, 2)
+      const dbJobs = await db.q("select * from outbox where kind='mail'")
+      assert.equal(dbJobs.length, 4) // 2 leads x 2 recipients
+
+      // 4. Operator sign-in via /admin-login -> /admin PostgreSQL Encrypted Leads (V15) alongside Firebase panel
+      await page.goto(`${origin}/admin-login`, { waitUntil: 'networkidle' })
+      await page.locator('#v15-admin-login').fill('ops-test')
+      await page.locator('#v15-admin-password').fill(adminPass)
+      await page.locator('form button[type=submit]').click()
+      await page.getByText('PostgreSQL Encrypted Leads (V15)').waitFor({ timeout: 8000 })
+      await page.getByText(/2 encrypted records/).waitFor({ timeout: 8000 })
+      await page.getByText('Firebase Firestore Lead Pipeline').waitFor({ timeout: 8000 })
+      await page.getByText('Decrypt enquiry').first().click()
+      await page.getByText(/learner@example\.invalid/).waitFor({ timeout: 5000 })
+      console.log('Preview browser: 18 route refreshes + error guard + both forms -> Thank You cards -> /admin PostgreSQL + Firebase verified')
+    }
+
+    assert.equal(errors.length, 0, `Errors at ${width}px: ${errors.join('; ')}`)
+    console.log('Edge preview-browser passed at width', width)
+    await page.close()
+  }
+} finally {
+  await browser.close()
+  server.close()
+  await db.close()
+}

@@ -22,6 +22,7 @@ import { V14ContactPage } from './pages/v14/V14ContactPage';
 // Preserved Admin Portal Pages
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
+import { adminLogoutV15 } from './services/v15Api';
 
 const LEGACY_HTML_ROUTES: Record<string, string> = {
   '/index.html': '/',
@@ -200,6 +201,7 @@ export default function App() {
   };
 
   const handleAdminLogout = () => {
+    void adminLogoutV15();
     setIsAdminAuthenticated(false);
     try {
       localStorage.removeItem('kai_prakriti_admin_auth');
