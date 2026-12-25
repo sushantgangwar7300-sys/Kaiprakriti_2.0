@@ -49,12 +49,65 @@ if (savedKeys !== undefined) process.env.KAI_KEYS = savedKeys
 assert(fs.existsSync(path.join(ROOT, 'netlify/database/migrations/202612260001_v14_base.sql')))
 assert(fs.existsSync(path.join(ROOT, 'netlify/database/migrations/202612260002_v15_outbox.sql')))
 
-// 2. Verify netlify.toml deep-link rewrites cover all 18 public routes without catch-all /* swallowing API 404s
+// 2. Verify netlify.toml deep-link rewrites cover all 18 public routes without catch-all /* or broken /api/v1/* rewrite
 const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8')
 assert(!toml.includes('from = "/*"'), 'Must not use wildcard /* -> /index.html that swallows API 404s')
-assert(toml.includes('from = "/api/v1/*"'))
+assert(!toml.includes('to = "/.netlify/functions/api"'), 'Must not rewrite /api/v1/* to /.netlify/functions/api without path; Functions v2 config.path handles /api/v1/*')
 for (const r of ['/advisory', '/advisory/*', '/academy', '/academy/cbam', '/insights', '/insights/*', '/news', '/faqs', '/contact']) {
   assert(toml.includes(`from = "${r}"`), `Missing netlify.toml rewrite for ${r}`)
+}
+
+// 2b. Regression test: Hosted HTTPS Deploy Preview session + CSRF + __Host-kai Secure cookie + lead submission
+const httpsOrigin = 'https://deploy-preview-1--kaiprakritinew.netlify.app'
+const hostedPreviewCfg = settings({
+  AWS_LAMBDA_FUNCTION_NAME: 'api',
+  URL: httpsOrigin,
+  KAI_KEYS: JSON.stringify(fresh()),
+  NOTIFY_RECIPIENT_1: 'ops-1@example.invalid',
+  NOTIFY_RECIPIENT_2: 'ops-2@example.invalid',
+})
+const hostedDb = await database(hostedPreviewCfg, { memory: true })
+try {
+  const sessReq = new Request(`${httpsOrigin}/api/v1/session`, { method: 'GET' })
+  const sessRes = await handleApi(hostedDb, hostedPreviewCfg, sessReq, { clientIp: '203.0.113.10' })
+  assert.equal(sessRes.status, 200)
+  const sc = sessRes.headers.get('set-cookie') || ''
+  assert(sc.startsWith('__Host-kai='), 'HTTPS Deploy Preview must issue __Host-kai cookie')
+  assert(sc.includes('HttpOnly') && sc.includes('SameSite=Strict') && sc.includes('Secure'))
+  const { csrf: hostedCsrf } = await sessRes.json()
+  const hostedCookie = sc.split(';')[0]
+  const leadPayload = {
+    name: 'Hosted Regression',
+    email: 'hosted@example.invalid',
+    phone: '',
+    organisation: 'Preview Org',
+    message: 'Testing HTTPS preview session',
+    category: 'advisory',
+    source: '/contact',
+    topic: 'general',
+    consent: true,
+    website: '',
+    request: id(),
+  }
+  const leadRes = await handleApi(
+    hostedDb,
+    hostedPreviewCfg,
+    new Request(`${httpsOrigin}/api/v1/lead`, {
+      method: 'POST',
+      headers: {
+        cookie: hostedCookie,
+        origin: httpsOrigin,
+        'x-csrf': hostedCsrf,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(leadPayload),
+    }),
+    { clientIp: '203.0.113.10' },
+  )
+  assert.equal(leadRes.status, 200)
+  assert.equal((await leadRes.json()).saved, true)
+} finally {
+  await hostedDb.close()
 }
 
 // 3. Isolated in-memory PostgreSQL (PGlite) end-to-end API, 2-recipient outbox, retry/dedup & security tests

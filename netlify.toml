@@ -7,14 +7,8 @@
   node_bundler = "esbuild"
   included_files = ["netlify/database/migrations/*.sql"]
 
-# Explicit API guard: unmatched /api/* paths must never fall through to SPA HTML
-[[redirects]]
-  from = "/api/v1/*"
-  to = "/.netlify/functions/api"
-  status = 200
-  force = true
-
-# Explicit deep-link rewrites for all 18 public routes + admin shells (SPA history fallback)
+# /api/v1/*, /health, and /ready are routed directly via Netlify Functions v2 `config.path`.
+# Explicit deep-link rewrites for all 18 public routes + admin shells (never a catch-all /* that would swallow API 404s)
 [[redirects]]
   from = "/advisory"
   to = "/index.html"

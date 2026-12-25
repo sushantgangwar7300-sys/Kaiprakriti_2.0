@@ -106,7 +106,8 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
     return new Response(JSON.stringify(data), { status: 200, headers })
   }
 
-  const cookieName = (c.prod ? '__Host-' : '') + 'kai'
+  const isHttps = c.prod || url.protocol === 'https:'
+  const cookieName = (isHttps ? '__Host-' : '') + 'kai'
   const cookieHeader = req.headers.get('cookie') || ''
   const value =
     cookieHeader
@@ -118,7 +119,7 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
   const issue = (t, age) => {
     headers.append(
       'Set-Cookie',
-      `${cookieName}=${t}.${mac(k.session, t)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${c.prod ? '; Secure' : ''}`,
+      `${cookieName}=${t}.${mac(k.session, t)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${isHttps ? '; Secure' : ''}`,
     )
   }
   const csrf = (t) => mac(k.session, 'csrf:' + t)
