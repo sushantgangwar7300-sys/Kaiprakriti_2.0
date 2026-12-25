@@ -1,5 +1,25 @@
 import React, { useState } from 'react';
 import { saveLead } from '../../data/leadStore';
+import { WHATSAPP_URL } from './V14Layout';
+
+interface SubmittedInterest {
+  refId: string;
+  topicLabel: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: string;
+  message: string;
+}
+
+const TOPIC_LABELS: Record<string, string> = {
+  cbam: 'CBAM · In development',
+  ghg: 'GHG accounting · Future interest',
+  brsr: 'BRSR · Future interest',
+  esg: 'ESG · Future interest',
+};
+
+const BOTH_EMAILS = 'sushantgangwar7300@gmail.com,KaiPrakriti@gmail.com';
 
 export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
   sourceLabel = 'Academy Course Interest Form',
@@ -12,7 +32,7 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
   const [status, setStatus] = useState('');
-  const [submittedRef, setSubmittedRef] = useState('');
+  const [submitted, setSubmitted] = useState<SubmittedInterest | null>(null);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -38,23 +58,22 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
       return;
     }
 
-    const topicLabels: Record<string, string> = {
-      cbam: 'CBAM · In development',
-      ghg: 'GHG accounting · Future interest',
-      brsr: 'BRSR · Future interest',
-      esg: 'ESG · Future interest',
-    };
+    const topicLabel = TOPIC_LABELS[topic] || topic;
+    const cleanName = learner.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.trim();
+    const cleanRole = role.trim();
+    const cleanMessage = message.trim();
 
-    const extraMessage = message.trim();
-    const formattedMessage = extraMessage
-      ? `Course interest registered for: ${topicLabels[topic] || topic}. Role: ${role.trim()}. Message: ${extraMessage}`
-      : `Course interest registered for: ${topicLabels[topic] || topic}. Role: ${role.trim()}.`;
+    const formattedMessage = cleanMessage
+      ? `Course interest registered for: ${topicLabel}. Role: ${cleanRole}. Message: ${cleanMessage}`
+      : `Course interest registered for: ${topicLabel}. Role: ${cleanRole}.`;
 
     const lead = saveLead({
-      name: learner.trim(),
-      company: role.trim(),
-      email: email.trim(),
-      phone: phone.trim(),
+      name: cleanName,
+      company: cleanRole,
+      email: cleanEmail,
+      phone: cleanPhone,
       companyType: 'academy',
       serviceId: `academy-${topic}`,
       status: 'new',
@@ -63,23 +82,129 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
       source: sourceLabel,
     });
 
-    setSubmittedRef(lead.id);
-    setStatus(
-      `Interest recorded (Ref: #${lead.id.slice(-6)}). We will email updates about ${topicLabels[topic] || topic}. This does not enrol you or charge any fee.`
-    );
+    setSubmitted({
+      refId: lead.id.slice(-6),
+      topicLabel,
+      name: cleanName,
+      email: cleanEmail,
+      phone: cleanPhone,
+      role: cleanRole,
+      message: cleanMessage,
+    });
+
     setLearner('');
     setEmail('');
     setPhone('');
     setRole('');
     setMessage('');
     setConsent(false);
+    setStatus('');
   };
+
+  if (submitted) {
+    const firstName = submitted.name.split(/\s+/)[0] || submitted.name;
+    const mailSubject = `Course Interest (${submitted.topicLabel}) - ${submitted.name} [Ref #${submitted.refId}]`;
+    const mailBodyLines = [
+      `Hello Kai Prakriti team,`,
+      '',
+      `I have registered my interest on the website.`,
+      `Reference ID: #${submitted.refId}`,
+      `Course topic: ${submitted.topicLabel}`,
+      `Full name: ${submitted.name}`,
+      `Email: ${submitted.email}`,
+      `Phone: ${submitted.phone}`,
+      `Professional role: ${submitted.role}`,
+      ...(submitted.message ? [`Message: ${submitted.message}`] : []),
+    ];
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+      BOTH_EMAILS
+    )}&su=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBodyLines.join('\n'))}`;
+
+    return (
+      <div className="interest interest-thanks" role="status" aria-live="polite">
+        <div className="thanks-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            width="28"
+            height="28"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+          </svg>
+        </div>
+
+        <h2>Thank you, {firstName}.</h2>
+        <p>
+          Your course interest has been recorded and queued for delivery to{' '}
+          <strong>sushantgangwar7300@gmail.com</strong> and{' '}
+          <strong>KaiPrakriti@gmail.com</strong>. Submitting this form does not enrol you or charge
+          any fee.
+        </p>
+
+        <dl className="thanks-summary">
+          <div className="thanks-row">
+            <dt>Reference ID</dt>
+            <dd className="tabular">#{submitted.refId}</dd>
+          </div>
+          <div className="thanks-row">
+            <dt>Course topic</dt>
+            <dd>{submitted.topicLabel}</dd>
+          </div>
+          <div className="thanks-row">
+            <dt>Full name</dt>
+            <dd>{submitted.name}</dd>
+          </div>
+          <div className="thanks-row">
+            <dt>Email</dt>
+            <dd>{submitted.email}</dd>
+          </div>
+          <div className="thanks-row">
+            <dt>Phone number</dt>
+            <dd className="tabular">{submitted.phone}</dd>
+          </div>
+          <div className="thanks-row">
+            <dt>Professional role</dt>
+            <dd>{submitted.role}</dd>
+          </div>
+          {submitted.message && (
+            <div className="thanks-row thanks-row-note">
+              <dt>Message</dt>
+              <dd>{submitted.message}</dd>
+            </div>
+          )}
+        </dl>
+
+        <div className="thanks-actions">
+          <button
+            type="button"
+            className="pill"
+            onClick={() => setSubmitted(null)}
+          >
+            Register another interest
+          </button>
+          <div className="thanks-secondary">
+            <a href={gmailUrl} target="_blank" rel="noopener noreferrer">
+              Send copy via Gmail ↗
+            </a>
+            <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+              WhatsApp +91 7300513512 ↗
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form className="interest" onSubmit={handleSubmit}>
       <h2>Course interest</h2>
       <p>
-        Register for email updates when cohorts and enrolment open. Submitting this form does not enrol you or take payment.
+        Register for email updates when cohorts and enrolment open. Submitting this form does not
+        enrol you or take payment.
       </p>
       <label>
         Course topic
@@ -190,9 +315,7 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
       <button type="submit" className="pill">
         Register interest ↗
       </button>
-      <output role="status" data-ref={submittedRef || undefined}>
-        {status}
-      </output>
+      <output role="status">{status}</output>
     </form>
   );
 };

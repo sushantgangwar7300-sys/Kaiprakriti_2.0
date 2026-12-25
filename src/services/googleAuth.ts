@@ -20,7 +20,19 @@ export const SCOPES = [
   'https://www.googleapis.com/auth/gmail.send',
 ];
 
-export const TARGET_NOTIFICATION_EMAIL = 'sushantgangwar7300@gmail.com';
+export const TARGET_NOTIFICATION_EMAILS = [
+  'sushantgangwar7300@gmail.com',
+  'KaiPrakriti@gmail.com',
+];
+export const TARGET_NOTIFICATION_EMAIL = TARGET_NOTIFICATION_EMAILS.join(', ');
+
+const escapeHtml = (value: unknown): string =>
+  String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
 // Initialize Firebase App instance safely (singleton)
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApp();
@@ -309,61 +321,61 @@ export const dispatchLeadEmailViaGmail = async (
     
     <div class="content">
       <div style="margin-bottom: 20px;">
-        <span class="badge">${payload.source || 'Website Portal'}</span>
+        <span class="badge">${escapeHtml(payload.source || 'Website Portal')}</span>
       </div>
 
       <table width="100%" cellpadding="6" cellspacing="0" style="border-collapse: collapse;">
         <tr>
           <td width="35%" style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Client Name:</td>
-          <td style="color: #264143; font-size: 15px; font-weight: bold; border-bottom: 1px solid #E7E3DC;">${payload.name}</td>
+          <td style="color: #264143; font-size: 15px; font-weight: bold; border-bottom: 1px solid #E7E3DC;">${escapeHtml(payload.name)}</td>
         </tr>
         <tr>
-          <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Company / Enterprise:</td>
-          <td style="color: #264143; font-size: 15px; font-weight: bold; border-bottom: 1px solid #E7E3DC;">${payload.company}</td>
+          <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Role / Enterprise:</td>
+          <td style="color: #264143; font-size: 15px; font-weight: bold; border-bottom: 1px solid #E7E3DC;">${escapeHtml(payload.company)}</td>
         </tr>
         <tr>
           <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Email Address:</td>
           <td style="color: #D96846; font-size: 14px; font-weight: 600; border-bottom: 1px solid #E7E3DC;">
-            <a href="mailto:${payload.email}" style="color: #D96846; text-decoration: none;">${payload.email}</a>
+            <a href="mailto:${encodeURIComponent(payload.email)}" style="color: #D96846; text-decoration: none;">${escapeHtml(payload.email)}</a>
           </td>
         </tr>
         <tr>
           <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Phone / Mobile:</td>
           <td style="color: #264143; font-size: 14px; border-bottom: 1px solid #E7E3DC;">
-            <a href="tel:${payload.phone}" style="color: #264143; text-decoration: none;">${payload.phone || 'Not provided'}</a>
+            <a href="tel:${encodeURIComponent(payload.phone || '')}" style="color: #264143; text-decoration: none;">${escapeHtml(payload.phone || 'Not provided')}</a>
           </td>
         </tr>
         <tr>
-          <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Service Required:</td>
-          <td style="color: #3E6B48; font-size: 14px; font-weight: bold; border-bottom: 1px solid #E7E3DC;">${payload.serviceTitle || payload.serviceId || 'General Scoping'}</td>
+          <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Service / Course:</td>
+          <td style="color: #3E6B48; font-size: 14px; font-weight: bold; border-bottom: 1px solid #E7E3DC;">${escapeHtml(payload.serviceTitle || payload.serviceId || 'General Scoping')}</td>
         </tr>
         <tr>
           <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Target Compliance:</td>
-          <td style="color: #264143; font-size: 14px; border-bottom: 1px solid #E7E3DC;">${payload.targetDeadline || 'Immediate'}</td>
+          <td style="color: #264143; font-size: 14px; border-bottom: 1px solid #E7E3DC;">${escapeHtml(payload.targetDeadline || 'Immediate')}</td>
         </tr>
         <tr>
           <td style="color: #7B8A8B; font-size: 12px; text-transform: uppercase; font-weight: bold; border-bottom: 1px solid #E7E3DC;">Estimated Budget:</td>
-          <td style="color: #264143; font-size: 14px; border-bottom: 1px solid #E7E3DC;">${payload.estimatedBudget || 'Under Scoping'}</td>
+          <td style="color: #264143; font-size: 14px; border-bottom: 1px solid #E7E3DC;">${escapeHtml(payload.estimatedBudget || 'Under Scoping')}</td>
         </tr>
       </table>
 
       <div style="margin-top: 24px;">
         <div style="font-size: 12px; text-transform: uppercase; color: #7B8A8B; font-weight: bold;">Client Message / Scope Description:</div>
         <div class="message-box">
-          "${payload.message || 'No additional details provided.'}"
+          "${escapeHtml(payload.message || 'No additional details provided.')}"
         </div>
       </div>
 
       <div style="text-align: center; margin-top: 24px;">
-        <a href="mailto:${payload.email}?subject=Kai%20Prakriti%20ESG%20Advisory%20Scoping%20Discussion&body=Dear%20${encodeURIComponent(payload.name)},%0D%0A%0D%0AThank%20you%20for%20contacting%20Kai%20Prakriti%20regarding%20your%20sustainability%20mandate." class="action-btn">
-          Reply to ${payload.name} Directly
+        <a href="mailto:${encodeURIComponent(payload.email)}?subject=Kai%20Prakriti%20ESG%20Advisory%20Scoping%20Discussion&body=Dear%20${encodeURIComponent(payload.name)},%0D%0A%0D%0AThank%20you%20for%20contacting%20Kai%20Prakriti%20regarding%20your%20sustainability%20mandate." class="action-btn">
+          Reply to ${escapeHtml(payload.name)} Directly
         </a>
       </div>
     </div>
 
     <div class="footer">
       Kai Prakriti ESG & Sustainability Advisory • Automated Lead Alert System<br>
-      Dispatched to: <strong>${TARGET_NOTIFICATION_EMAIL}</strong>
+      Dispatched to: <strong>${escapeHtml(TARGET_NOTIFICATION_EMAIL)}</strong>
     </div>
   </div>
 </body>
