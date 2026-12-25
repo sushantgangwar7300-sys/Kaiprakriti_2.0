@@ -1,6 +1,9 @@
-import React from 'react';
-import { KaiPrakritiEmblem } from '../KaiPrakritiEmblem';
+import React, { useEffect, useState } from 'react';
 import { V14_NAV_ITEMS } from '../../data/v14Content';
+
+const UPLOADED_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_k4gci8k4gci8k4gc_180c18ea.png';
+export const GMAIL_COMPOSE_URL =
+  'https://mail.google.com/mail/?view=cm&fs=1&to=KaiPrakriti@gmail.com';
 
 export interface V14NavProps {
   currentPath: string;
@@ -22,43 +25,118 @@ export const V14Logo: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
     }}
   >
     <span className="logo-badge">
-      <KaiPrakritiEmblem size={58} withBackground={false} circularBorder={true} />
+      <img
+        className="logo-img"
+        src={UPLOADED_LOGO_URL}
+        alt="Kai Prakriti logo"
+        referrerPolicy="no-referrer"
+      />
     </span>
-    <span>Kai Prakriti</span>
+    <span className="logo-wordmark">Kai Prakriti</span>
   </a>
 );
 
-export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) => (
-  <nav aria-label="Main">
-    <V14Logo onNavigate={onNavigate} />
-    <div>
-      {V14_NAV_ITEMS.map((item) => (
-        <a
-          key={item.path}
-          href={item.path}
-          aria-current={isNavActive(item.path, currentPath) ? 'page' : undefined}
-          onClick={(e) => {
-            e.preventDefault();
-            onNavigate(item.path);
-          }}
-        >
-          {item.label}
-        </a>
-      ))}
-    </div>
-    <a
-      className="pill"
-      href="/contact"
-      aria-current={currentPath === '/contact' ? 'page' : undefined}
-      onClick={(e) => {
-        e.preventDefault();
-        onNavigate('/contact');
-      }}
-    >
-      Contact ↗
-    </a>
-  </nav>
-);
+export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) => {
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [currentPath]);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
+
+  const handleNavClick = (path: string) => {
+    setMobileOpen(false);
+    onNavigate(path);
+  };
+
+  return (
+    <nav className="kp-nav" aria-label="Main">
+      <div className="kp-nav-spacer" aria-hidden="true" />
+      <V14Logo onNavigate={handleNavClick} />
+      <div className="kp-nav-links">
+        {V14_NAV_ITEMS.map((item) => (
+          <a
+            key={item.path}
+            href={item.path}
+            aria-current={isNavActive(item.path, currentPath) ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              handleNavClick(item.path);
+            }}
+          >
+            {item.label}
+          </a>
+        ))}
+      </div>
+      <a
+        className="pill kp-nav-cta"
+        href="/contact"
+        aria-current={currentPath === '/contact' ? 'page' : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          handleNavClick('/contact');
+        }}
+      >
+        Contact ↗
+      </a>
+      <button
+        type="button"
+        className="kp-mobile-toggle"
+        aria-expanded={mobileOpen}
+        aria-controls="kp-mobile-menu"
+        aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
+        onClick={() => setMobileOpen((prev) => !prev)}
+      >
+        {mobileOpen ? (
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        ) : (
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        )}
+      </button>
+
+      {mobileOpen && (
+        <div id="kp-mobile-menu" className="kp-mobile-dropdown">
+          {V14_NAV_ITEMS.map((item) => (
+            <a
+              key={item.path}
+              href={item.path}
+              aria-current={isNavActive(item.path, currentPath) ? 'page' : undefined}
+              onClick={(e) => {
+                e.preventDefault();
+                handleNavClick(item.path);
+              }}
+            >
+              {item.label}
+            </a>
+          ))}
+          <a
+            className="pill kp-mobile-cta"
+            href="/contact"
+            aria-current={currentPath === '/contact' ? 'page' : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              handleNavClick('/contact');
+            }}
+          >
+            Contact ↗
+          </a>
+        </div>
+      )}
+    </nav>
+  );
+};
 
 export const LINKEDIN_URL = 'https://www.linkedin.com/company/kaiprakriti-esg-advisory/';
 export const WHATSAPP_URL = 'https://wa.me/917300513512';
@@ -140,7 +218,9 @@ export const V14Footer: React.FC<{
           </div>
           <div>
             <h2>Official correspondence</h2>
-            <a href="mailto:KaiPrakriti@gmail.com">KaiPrakriti@gmail.com</a>
+            <a href={GMAIL_COMPOSE_URL} target="_blank" rel="noopener noreferrer">
+              KaiPrakriti@gmail.com
+            </a>
             <a
               className="footer-channel-link"
               href={WHATSAPP_URL}
@@ -149,15 +229,6 @@ export const V14Footer: React.FC<{
             >
               <WhatsAppIcon size={16} />
               <span>WhatsApp +91 7300513512 ↗</span>
-            </a>
-            <a
-              className="footer-channel-link"
-              href={LINKEDIN_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <LinkedInIcon size={16} />
-              <span>LinkedIn · Kai Prakriti ↗</span>
             </a>
             {link('/contact', 'Contact us')}
             <span>India</span>

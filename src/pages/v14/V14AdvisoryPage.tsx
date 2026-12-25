@@ -29,8 +29,12 @@ export const V14AdvisoryPage: React.FC<V14AdvisoryPageProps> = ({ onNavigate }) 
       </div>
 
       <main className="inside">
-        <div className="split">
-          <div>
+        <section className="advisory-hero-wrap">
+          <div className="advisory-hero-art" aria-hidden="true">
+            <V14ThreadArt />
+          </div>
+          <div className="advisory-hero-scrim" aria-hidden="true" />
+          <div className="advisory-hero-copy">
             <small>ADVISORY</small>
             <h1>
               From records
@@ -42,8 +46,7 @@ export const V14AdvisoryPage: React.FC<V14AdvisoryPageProps> = ({ onNavigate }) 
               to their source.
             </p>
           </div>
-          <V14ThreadArt />
-        </div>
+        </section>
 
         <section className="how" style={{ paddingInline: 0 }}>
           <div>
@@ -55,9 +58,9 @@ export const V14AdvisoryPage: React.FC<V14AdvisoryPageProps> = ({ onNavigate }) 
             </p>
             {navLink('/contact?type=advisory', 'Discuss your brief ↗')}
           </div>
-          <ol>
+          <ol className="how-list">
             {V14_ENGAGEMENT_STEPS.map((step) => (
-              <li key={step.title}>
+              <li key={step.title} className="how-step" tabIndex={0}>
                 <h3>{step.title}</h3>
                 <p>{step.text}</p>
               </li>

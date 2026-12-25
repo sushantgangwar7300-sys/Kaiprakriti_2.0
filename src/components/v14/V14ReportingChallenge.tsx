@@ -82,7 +82,21 @@ export const V14ReportingChallenge: React.FC<V14ReportingChallengeProps> = ({
   const [inView, setInView] = useState(false);
   const [paused, setPaused] = useState(false);
   const [activeSlide, setActiveSlide] = useState(0);
+  const [spotlightIndex, setSpotlightIndex] = useState(0);
   const [stepPx, setStepPx] = useState(364);
+
+  // Sequential one-by-one spotlight pulse across the 4 obsidian cards
+  useEffect(() => {
+    if (!motionEnabled || paused) return;
+    const timer = window.setInterval(() => {
+      setSpotlightIndex((prev) => {
+        const next = (prev + 1) % CHALLENGE_CARDS.length;
+        setActiveSlide(next);
+        return next;
+      });
+    }, 2600);
+    return () => window.clearInterval(timer);
+  }, [motionEnabled, paused]);
 
   // Measure actual card stride (width + gap) for exact Prev/Next stepping
   useEffect(() => {
@@ -160,7 +174,11 @@ export const V14ReportingChallenge: React.FC<V14ReportingChallengeProps> = ({
 
   const handleStep = (delta: number) => {
     setPaused(true);
-    setActiveSlide((prev) => (prev + delta + CHALLENGE_CARDS.length) % CHALLENGE_CARDS.length);
+    setActiveSlide((prev) => {
+      const next = (prev + delta + CHALLENGE_CARDS.length) % CHALLENGE_CARDS.length;
+      setSpotlightIndex(next);
+      return next;
+    });
     if (resumeTimerRef.current) window.clearTimeout(resumeTimerRef.current);
     resumeTimerRef.current = window.setTimeout(() => {
       setPaused(false);
@@ -263,13 +281,14 @@ export const V14ReportingChallenge: React.FC<V14ReportingChallengeProps> = ({
           >
             {loopCards.map((card, i) => {
               const isDuplicate = i >= CHALLENGE_CARDS.length;
-              const isActive = !isRunning && i % CHALLENGE_CARDS.length === activeSlide;
+              const isSpotlight = i % CHALLENGE_CARDS.length === spotlightIndex;
               return (
                 <article
                   key={`${card.index}-${isDuplicate ? 'dup' : 'orig'}`}
-                  className={`challenge-card${isActive ? ' active' : ''}`}
+                  className={`challenge-card${isSpotlight ? ' is-spotlight' : ''}`}
                   aria-hidden={isDuplicate ? true : undefined}
                 >
+                  <div className="challenge-card-beam" aria-hidden="true" />
                   <div className="challenge-card-top">
                     <span className="challenge-card-idx">{card.index}</span>
                     <small>{card.tag}</small>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { V14_MEDIA } from '../../data/v14Media';
 import {
   V14_ENGAGEMENT_STEPS,
@@ -16,6 +16,9 @@ interface V14HomePageProps {
 }
 
 export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const heroImgRef = useRef<HTMLImageElement | null>(null);
+
   const [motionEnabled, setMotionEnabled] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -33,6 +36,61 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
     return () => mq.removeEventListener?.('change', handleChange);
   }, []);
 
+  // Scroll-reveal motion across homepage sections
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root) return;
+    const targets = Array.from(root.querySelectorAll<HTMLElement>('[data-reveal]'));
+
+    if (!motionEnabled || typeof IntersectionObserver === 'undefined') {
+      targets.forEach((el) => el.classList.add('is-revealed'));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-revealed');
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      { threshold: 0.12, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    targets.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [motionEnabled]);
+
+  // Subtle hero parallax while scrolling down
+  useEffect(() => {
+    const img = heroImgRef.current;
+    if (!img) return;
+    if (!motionEnabled) {
+      img.style.setProperty('--kp-hero-y', '0px');
+      return;
+    }
+
+    let rafId = 0;
+    const updateHero = () => {
+      rafId = 0;
+      const y = Math.min(window.scrollY || 0, 720);
+      img.style.setProperty('--kp-hero-y', `${(y * 0.16).toFixed(1)}px`);
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(updateHero);
+    };
+
+    updateHero();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [motionEnabled]);
+
   const navLink = (path: string, label: string, className?: string) => (
     <a
       className={className}
@@ -47,9 +105,10 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
   );
 
   return (
-    <div className={`kp-v14${motionEnabled ? '' : ' still'}`}>
+    <div ref={pageRef} className={`kp-v14 kp-home-motion${motionEnabled ? '' : ' still'}`}>
       <header id="home" className={`kp-hero${motionEnabled ? ' moving' : ''}`}>
         <img
+          ref={heroImgRef}
           id="kp-landscape"
           className="kp-landscape"
           src={V14_MEDIA.hills}
@@ -57,7 +116,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
           aria-hidden="true"
         />
         <V14NavBar currentPath="/" onNavigate={onNavigate} />
-        <main>
+        <main className="hero-enter">
           <small>INDIA &nbsp; / &nbsp; ESG CONSULTING &amp; LEARNING</small>
           <h1>
             ESG in practice.
@@ -78,16 +137,17 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         onNavigate={onNavigate}
       />
 
-      <div className="topics">
+      <div className="topics" data-reveal>
         <div>
           <small>EXPLORE BY TOPIC</small>
           <h2>Reporting, projects and learning</h2>
         </div>
         <div className="tiles">
-          {V14_HOME_TILES.map((tile) => (
+          {V14_HOME_TILES.map((tile, idx) => (
             <a
               key={tile.id}
               href={tile.path}
+              style={{ transitionDelay: `${idx * 65}ms` }}
               onClick={(e) => {
                 e.preventDefault();
                 onNavigate(tile.path);
@@ -101,7 +161,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      <section className="how">
+      <section className="how" data-reveal>
         <div>
           <small>OUR ENGAGEMENT MODEL</small>
           <h2>How we work</h2>
@@ -111,9 +171,14 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
           </p>
           {navLink('/contact?type=advisory', 'Discuss your brief ↗')}
         </div>
-        <ol>
-          {V14_ENGAGEMENT_STEPS.map((step) => (
-            <li key={step.title}>
+        <ol className="how-list">
+          {V14_ENGAGEMENT_STEPS.map((step, idx) => (
+            <li
+              key={step.title}
+              className="how-step"
+              tabIndex={0}
+              style={{ transitionDelay: `${idx * 55}ms` }}
+            >
               <h3>{step.title}</h3>
               <p>{step.text}</p>
             </li>
@@ -121,7 +186,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         </ol>
       </section>
 
-      <section className="start bright">
+      <section className="start bright" data-reveal>
         <div>
           <small>TRY A CALCULATION · ILLUSTRATIVE</small>
           <h2>Did the factory get more efficient?</h2>
@@ -148,20 +213,22 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      <section className="split feature">
+      <section className="split feature field-feature" data-reveal>
         <div>
-          <small>FROM THE FIELD &nbsp; / &nbsp; TRADE</small>
+          <small className="field-kicker">FROM THE FIELD &nbsp; / &nbsp; TRADE</small>
           <h2>Preparing emissions data for EU buyers</h2>
           <p>
             A CBAM request can span multiple products and production sites. Start by matching each
             shipment to its installation, reporting period and source records.
           </p>
-          {navLink('/insights/cbam-buyer-request', 'Read the field guide ↗')}
+          {navLink('/insights/cbam-buyer-request', 'Read the field guide ↗', 'field-guide-link')}
         </div>
-        <V14ThreadArt />
+        <div className="field-art-wrap">
+          <V14ThreadArt />
+        </div>
       </section>
 
-      <div className="learn">
+      <div className="learn" data-reveal>
         <div>
           <small>KAI PRAKRITI ACADEMY · COMING SOON</small>
           <h2>
@@ -182,11 +249,15 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         <V14CourseInterestForm sourceLabel="Home Page CBAM Course Interest" />
       </div>
 
-      <section className="brief">
+      <section className="brief" data-reveal>
         <small>REGULATORY BRIEFING · EUROPEAN COMMISSION</small>
         <h2>Latest updates</h2>
-        {V14_NEWS_ITEMS.slice(0, 3).map((item) => (
-          <div className="bulletin" key={item.title}>
+        {V14_NEWS_ITEMS.slice(0, 3).map((item, idx) => (
+          <div
+            className="bulletin"
+            key={item.title}
+            style={{ transitionDelay: `${idx * 60}ms` }}
+          >
             <small>{item.date}</small>
             <h3>{item.title}</h3>
             <div>
@@ -200,7 +271,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         {navLink('/news', 'All regulatory news ↗')}
       </section>
 
-      <section className="start">
+      <section className="start" data-reveal>
         <h2>What do you need to report?</h2>
         <div>
           <p>

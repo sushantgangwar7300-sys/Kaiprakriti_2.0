@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { V14_ADVISORY_SERVICES, V14_CONTACT_TOPICS } from '../../data/v14Content';
 import { saveLead } from '../../data/leadStore';
-import { V14Footer, V14NavBar } from '../../components/v14/V14Layout';
+import { GMAIL_COMPOSE_URL, V14Footer, V14NavBar } from '../../components/v14/V14Layout';
 
 interface V14ContactPageProps {
   queryString: string;
@@ -103,7 +103,9 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
               Contact <em>us.</em>
             </h1>
             <h3>
-              <a href="mailto:KaiPrakriti@gmail.com">KaiPrakriti@gmail.com</a>
+              <a href={GMAIL_COMPOSE_URL} target="_blank" rel="noopener noreferrer">
+                KaiPrakriti@gmail.com
+              </a>
             </h3>
             <div className="contact-channels">
               <a
