@@ -3,7 +3,8 @@ import {
   disconnectGa4V15,
   fetchV15Analytics,
   startGa4ConnectV15,
-
+  type AnalyticsRange,
+  type AnalyticsCustomDates,
 } from '../services/v15Api';
 import {
   Activity,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { V15Ga4Visuals, Ga4RankBar, type VisualAnalyticsResponse } from './V15Ga4Visuals';
+import { V15Ga4BusinessIntelligence } from './V15Ga4BusinessIntelligence';
 
 const GA4_NOTICE_MESSAGES: Record<string, string> = {
   connected: 'Google Analytics 4 (Property 554638120) connected with read-only access.',
@@ -30,8 +32,27 @@ const GA4_NOTICE_MESSAGES: Record<string, string> = {
   error: 'Unable to complete Google Analytics connection. Please try again.',
 };
 
+const rangeChoices: { id: AnalyticsRange; label: string }[] = [
+  { id: '7d', label: '7 days' },
+  { id: '30d', label: '30 days' },
+  { id: '365d', label: '365 days' },
+  { id: 'ytd', label: 'Current year' },
+  { id: 'custom', label: 'Custom' },
+];
+const indiaToday = () => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date()).map(v => [v.type, v.value]));
+  return p.year + '-' + p.month + '-' + p.day;
+};
+const validCustomDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value;
+const customDays = (start: string, end: string) => (Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000 + 1;
+
 export const V15AnalyticsPanel: React.FC = () => {
-  const [range, setRange] = useState<'7d' | '30d'>('7d');
+  const [range, setRange] = useState<AnalyticsRange>('7d');
+  const [appliedDates, setAppliedDates] = useState<AnalyticsCustomDates | undefined>();
+  const [customOpen, setCustomOpen] = useState(false);
+  const [draftStart, setDraftStart] = useState(indiaToday);
+  const [draftEnd, setDraftEnd] = useState(indiaToday);
+  const [customError, setCustomError] = useState('');
   const [data, setData] = useState<VisualAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
@@ -39,7 +60,7 @@ export const V15AnalyticsPanel: React.FC = () => {
   const [fetchError, setFetchError] = useState('');
   const [oauthNotice, setOauthNotice] = useState('');
   const requestVersion = useRef(0);
-  const loadingRange = useRef<'7d' | '30d' | null>(null);
+  const loadingRange = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -54,15 +75,16 @@ export const V15AnalyticsPanel: React.FC = () => {
     }
   }, []);
 
-  const load = useCallback(async (selectedRange: '7d' | '30d') => {
-    if (loadingRange.current === selectedRange) return;
+  const load = useCallback(async (selectedRange: AnalyticsRange, dates?: AnalyticsCustomDates) => {
+    const requestKey = selectedRange + (selectedRange === 'custom' && dates ? ':' + dates.startDate + ':' + dates.endDate : '');
+    if (loadingRange.current === requestKey) return;
     const version = ++requestVersion.current;
-    loadingRange.current = selectedRange;
+    loadingRange.current = requestKey;
     setLoading(true);
     setAuthError('');
     setFetchError('');
     try {
-      const res: VisualAnalyticsResponse = await fetchV15Analytics(selectedRange);
+      const res: VisualAnalyticsResponse = await fetchV15Analytics(selectedRange, dates);
       if (version === requestVersion.current) setData(res);
     } catch (err: any) {
       if (version !== requestVersion.current) return;
@@ -81,19 +103,19 @@ export const V15AnalyticsPanel: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    void load(range);
-  }, [load, range]);
+    void load(range, appliedDates);
+  }, [load, range, appliedDates]);
 
   // Automatic polling only while the dashboard is visible and connected.
   // Cached aggregate data is fetched from Google at most once every ten minutes per server instance.
   useEffect(() => {
     if (data?.status !== 'ok' || busyAction) return;
     const tick = () => {
-      if (document.visibilityState === 'visible') void load(range);
+      if (document.visibilityState === 'visible') void load(range, appliedDates);
     };
     const timer = window.setInterval(tick, 60_000);
     return () => window.clearInterval(timer);
-  }, [data?.status, busyAction, load, range]);
+  }, [data?.status, busyAction, load, range, appliedDates]);
 
   const handleConnect = async () => {
     setBusyAction(true);
@@ -116,12 +138,36 @@ export const V15AnalyticsPanel: React.FC = () => {
     try {
       await disconnectGa4V15();
       setOauthNotice('Google Analytics 4 disconnected.');
-      await load(range);
+      await load(range, appliedDates);
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : 'Unable to disconnect GA4.');
     } finally {
       setBusyAction(false);
     }
+  };
+
+  const chooseRange = (next: AnalyticsRange) => {
+    if (next === 'custom') {
+      setCustomError('');
+      setCustomOpen(true);
+      return;
+    }
+    setCustomOpen(false);
+    setCustomError('');
+    setRange(next);
+    setAppliedDates(undefined);
+  };
+
+  const applyCustom = () => {
+    const days = customDays(draftStart, draftEnd);
+    if (!validCustomDate(draftStart) || !validCustomDate(draftEnd) || !Number.isFinite(days) || days < 1 || days > 366 || draftEnd > indiaToday()) {
+      setCustomError('Choose valid start and end dates, up to 366 inclusive days, ending no later than today (India).');
+      return;
+    }
+    setCustomError('');
+    setAppliedDates({ startDate: draftStart, endDate: draftEnd });
+    setRange('custom');
+    setCustomOpen(false);
   };
 
   const formatDuration = (sec: number) => {
@@ -156,7 +202,7 @@ export const V15AnalyticsPanel: React.FC = () => {
             </span>
           </div>
           <p className="text-xs text-[#264143]/70">
-            {data?.dateLabel || (range === '30d' ? 'Last 30 days' : 'Last 7 days')}
+            {data?.dateLabel || rangeChoices.find(choice => choice.id === range)?.label}
             {loading ? ' (updating...)' : ''}
           </p>
           {data?.status === 'ok' && (
@@ -169,32 +215,17 @@ export const V15AnalyticsPanel: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex p-1 rounded-xl border border-[#E7E3DC] bg-[#FAF8F5] text-xs">
-            <button
-              type="button"
-              onClick={() => setRange('7d')}
-              aria-pressed={range === '7d'}
-              className={`px-3 py-1.5 rounded-lg font-semibold ${
-                range === '7d' ? 'bg-[#264143] text-white' : 'text-[#264143]/75 hover:text-[#264143]'
-              }`}
-            >
-              7 days
-            </button>
-            <button
-              type="button"
-              onClick={() => setRange('30d')}
-              aria-pressed={range === '30d'}
-              className={`px-3 py-1.5 rounded-lg font-semibold ${
-                range === '30d' ? 'bg-[#264143] text-white' : 'text-[#264143]/75 hover:text-[#264143]'
-              }`}
-            >
-              30 days
-            </button>
+          <div className="flex flex-wrap p-1 gap-1 rounded-xl border border-[#E7E3DC] bg-[#FAF8F5] text-xs" role="group" aria-label="Historical report date range">
+            {rangeChoices.map(choice => (
+              <button type="button" key={choice.id} onClick={() => chooseRange(choice.id)} aria-pressed={range === choice.id} aria-expanded={choice.id === 'custom' ? customOpen : undefined} disabled={busyAction} className={'px-3 py-1.5 rounded-lg font-semibold ' + (range === choice.id ? 'bg-[#264143] text-white' : 'text-[#264143]/75 hover:text-[#264143]')}>
+                {choice.label}
+              </button>
+            ))}
           </div>
 
           <button
             type="button"
-            onClick={() => void load(range)}
+            onClick={() => void load(range, appliedDates)}
             disabled={loading || busyAction}
             className="px-3 py-2 rounded-xl border border-[#E7E3DC] bg-white hover:bg-[#FAF8F5] text-xs font-semibold text-[#264143] inline-flex items-center gap-1.5 disabled:opacity-50"
           >
@@ -215,6 +246,30 @@ export const V15AnalyticsPanel: React.FC = () => {
           )}
         </div>
       </div>
+
+      {customOpen && (
+        <form className="p-4 sm:p-5 rounded-3xl border border-[#E7E3DC] bg-white shadow-sm space-y-3" onSubmit={event => { event.preventDefault(); applyCustom(); }}>
+          <div>
+            <h3 className="font-serif text-base font-bold text-[#264143]">Custom reporting period</h3>
+            <p className="text-xs text-[#657675] mt-1">Choose up to 366 inclusive days. Dates use India time (Asia/Kolkata); the 30-minute realtime report stays unchanged.</p>
+          </div>
+          <div className="flex flex-col sm:flex-row flex-wrap gap-3 sm:items-end">
+            <label className="flex flex-col gap-1 text-xs font-semibold text-[#264143] min-w-0">
+              Start date
+              <input type="date" required value={draftStart} max={indiaToday()} onChange={e => setDraftStart(e.target.value)} className="rounded-xl border border-[#E7E3DC] p-2.5 text-sm min-w-0" />
+            </label>
+            <label className="flex flex-col gap-1 text-xs font-semibold text-[#264143] min-w-0">
+              End date
+              <input type="date" required value={draftEnd} min={draftStart || undefined} max={indiaToday()} onChange={e => setDraftEnd(e.target.value)} className="rounded-xl border border-[#E7E3DC] p-2.5 text-sm min-w-0" />
+            </label>
+            <div className="flex gap-2">
+              <button type="submit" disabled={busyAction} className="px-4 py-2.5 rounded-xl bg-[#264143] text-white font-semibold text-xs">Apply dates</button>
+              <button type="button" onClick={() => setCustomOpen(false)} className="px-4 py-2.5 rounded-xl border border-[#E7E3DC] text-[#264143] font-semibold text-xs">Cancel</button>
+            </div>
+          </div>
+          {customError && <p role="alert" className="text-xs text-red-700">{customError}</p>}
+        </form>
+      )}
 
       {oauthNotice && (
         <div role="status" className="p-4 rounded-2xl border border-[#3E6B48]/25 bg-[#3E6B48]/10 text-xs text-[#264143]">
@@ -356,6 +411,59 @@ export const V15AnalyticsPanel: React.FC = () => {
           </div>
 
           <V15Ga4Visuals data={data} />
+
+          <section className="rounded-3xl border border-[#E7E3DC] bg-white shadow-sm p-4 sm:p-6 space-y-4" data-testid="ga4-historical-countries">
+            <header className="flex flex-wrap justify-between items-start gap-3">
+              <div>
+                <p className="flex items-center gap-2 text-xs text-[#3E6B48] font-semibold uppercase tracking-wider"><Globe className="w-4 h-4" /> Audience geography</p>
+                <h3 className="font-serif font-bold text-xl text-[#264143] mt-1">Historical visitors by country</h3>
+                <p className="text-xs text-[#657675] mt-1">{data.dateLabel} | Ranked by unique users</p>
+              </div>
+              <div className="rounded-xl bg-[#FAF8F5] border border-[#E7E3DC] px-3 py-2 text-xs text-[#264143]">Google Analytics</div>
+            </header>
+
+            {!data.aggregate.historicalCountries ? (
+              <p role="status" className="py-8 text-center text-sm text-[#657675]">Historical country report is unavailable. Other reports remain available.</p>
+            ) : <>
+              {(data.aggregate.historicalCountries.subjectToThresholding || data.aggregate.historicalCountries.dataLossFromOtherRow || data.aggregate.historicalCountries.sampled) && (
+                <p role="status" className="text-xs text-[#856A33] bg-amber-50 rounded-xl border border-amber-200 p-3">
+                  Google has flagged privacy thresholding, grouped categories, or sampling for this report. Only the reported counts are shown; missing countries are not inferred.
+                </p>
+              )}
+              {data.aggregate.historicalCountries.rows.length === 0 ? (
+                <p className="py-8 text-center text-sm text-[#657675]">Google returned no country rows for this period.</p>
+              ) : (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap justify-between gap-2 items-center text-xs text-[#657675]">
+                    <span>Showing {data.aggregate.historicalCountries.rows.length} of {data.aggregate.historicalCountries.rowCount} reported rows</span>
+                    <span>Bar length relative to the largest reported country count</span>
+                  </div>
+                  <ol className="divide-y divide-[#E7E3DC] text-sm" aria-label="Historical countries ranked by users">
+                    {data.aggregate.historicalCountries.rows.map((country, i) => (
+                      <li key={country.country + ':' + i} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2 py-3">
+                        <span className="text-xs text-[#657675] font-mono pt-1">{i + 1}</span>
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex flex-wrap justify-between gap-2 items-baseline">
+                            <span className="font-semibold text-[#264143] break-words">
+                              {country.country === '(not set)' || country.country.toLowerCase() === 'unknown' ? 'Country unavailable (not set)' : country.country === '(other)' ? 'Other (grouped by Google)' : country.country}
+                            </span>
+                            <span className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#657675] tabular-nums">
+                              <span><strong className="text-[#264143] text-sm">{country.totalUsers.toLocaleString()}</strong> users</span>
+                              <span><strong className="text-[#264143] text-sm">{country.screenPageViews.toLocaleString()}</strong> views</span>
+                            </span>
+                          </div>
+                          <Ga4RankBar value={country.totalUsers} maximum={Math.max(1, ...data.aggregate!.historicalCountries!.rows.map(v => v.totalUsers))} />
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="text-[11px] leading-relaxed text-[#657675]">A user may visit from more than one country, so country counts are not summed into the overall unique user total. Today's data may be incomplete. This report is separate from the rolling 30-minute country view below.</p>
+                </div>
+              )}
+            </>}
+          </section>
+
+          <V15Ga4BusinessIntelligence business={data.aggregate.business} dateLabel={data.dateLabel} />
 
           {/* Channels, Top Paths & Realtime Countries */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">

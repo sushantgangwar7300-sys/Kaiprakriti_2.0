@@ -13,6 +13,7 @@ import {
   disconnectGa4,
   handleGa4OAuthCallback,
   queryGa4Analytics,
+  resolveGa4Range,
   startGa4OAuth,
 } from '../lib/ga4.mjs'
 
@@ -317,6 +318,7 @@ try {
   )
 
   let gaCalls = 0
+  const historicalRequests = []
   let tokenExchangeBody = ''
   const syntheticRefresh = 'synthetic-refresh-token-value'
   const mockFetch = async (targetUrl, init) => {
@@ -358,9 +360,31 @@ try {
         { status: 200 },
       )
     }
+    historicalRequests.push(body)
     if (body.dimensions?.[0]?.name === 'date') {
-      assert(['6daysAgo','29daysAgo'].includes(body.dateRanges[0].startDate))
-      return new Response(JSON.stringify({ metadata: { timeZone: 'UTC' }, rows: [{ dimensionValues: [{ value: '20231114' }], metricValues: [{ value: '4' }, { value: '5' }, { value: '8' }] }] }), { status: 200 })
+      assert(/^\d{4}-\d{2}-\d{2}$/.test(body.dateRanges[0].startDate))
+      assert(/^\d{4}-\d{2}-\d{2}$/.test(body.dateRanges[0].endDate))
+      assert.equal(body.limit, 366)
+      return new Response(JSON.stringify({ metadata: { timeZone: 'Asia/Kolkata' }, rows: [{ dimensionValues: [{ value: '20231114' }], metricValues: [{ value: '4' }, { value: '5' }, { value: '8' }] }] }), { status: 200 })
+    }
+    if (body.dimensions?.[0]?.name === 'country') {
+      assert.deepEqual(body.metrics.map(m => m.name), ['totalUsers', 'screenPageViews'])
+      assert.equal(body.orderBys[0].metric.metricName, 'totalUsers')
+      assert.equal(body.orderBys[0].desc, true)
+      return new Response(JSON.stringify({ metadata: { subjectToThresholding: true }, rowCount: 3, rows: [
+        { dimensionValues: [{ value: 'India' }], metricValues: [{ value: '25' }, { value: '80' }] },
+        { dimensionValues: [{ value: 'Germany' }], metricValues: [{ value: '11' }, { value: '18' }] },
+        { dimensionValues: [{ value: '(not set)' }], metricValues: [{ value: '2' }, { value: '4' }] },
+      ] }), { status: 200 })
+    }
+    const dimension = body.dimensions?.[0]?.name
+    if (['deviceCategory', 'sessionSourceMedium', 'landingPage', 'eventName', 'operatingSystem'].includes(dimension)) {
+      return new Response(JSON.stringify({
+        dimensionHeaders: [{ name: dimension }],
+        metricHeaders: body.metrics.map(m => ({ name: m.name })),
+        rows: [{ dimensionValues: [{ value: 'sample' }], metricValues: body.metrics.map(m => ({ value: m.name === 'engagementRate' ? '0.5' : '3' })) }],
+        rowCount: 1,
+      }), { status: 200 })
     }
     if (body.dimensions?.[0]?.name === 'pagePath') {
       return new Response(
@@ -438,6 +462,24 @@ try {
   )
 
   const t0 = 1_700_000_000_000
+  assert.deepEqual(resolveGa4Range('7d', {}, t0), {
+    startDate: '2023-11-09', endDate: '2023-11-15', days: 7, timeZone: 'Asia/Kolkata',
+    dateLabel: 'Last 7 days (2023-11-09 to 2023-11-15)',
+  })
+  assert.equal(resolveGa4Range('365d', {}, t0).days, 365)
+  assert.equal(resolveGa4Range('ytd', {}, t0).startDate, '2023-01-01')
+  const utcNewYear = Date.parse('2023-12-31T19:00:00Z')
+  assert.equal(resolveGa4Range('ytd', {}, utcNewYear).startDate, '2024-01-01')
+  assert.equal(resolveGa4Range('ytd', {}, utcNewYear).days, 1)
+  const leapYearEnd = Date.parse('2024-12-31T14:00:00Z')
+  assert.equal(resolveGa4Range('ytd', {}, leapYearEnd).days, 366)
+  assert.equal(resolveGa4Range('custom', { startDate: '2024-01-01', endDate: '2024-12-31' }, leapYearEnd).days, 366)
+  for (const [startDate, endDate] of [
+    ['2023-02-29', '2023-03-01'], ['2023-11-15', '2023-11-14'], ['2023-11-15', '2023-11-16'],
+    ['2022-11-14', '2023-11-15'], ['2023-1-01', '2023-02-01'], [undefined, '2023-11-15'],
+  ]) assert.throws(() => resolveGa4Range('custom', { startDate, endDate }, t0), { status: 400 })
+  assert.throws(() => resolveGa4Range('7d', { startDate: '2023-01-01' }, t0), { status: 400 })
+  historicalRequests.length = 0
   const okGa = await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 })
   assert.equal(okGa.httpStatus, 200)
   assert.equal(okGa.payload.status, 'ok')
@@ -449,11 +491,42 @@ try {
   assert.equal(okGa.payload.realtime.minutes.find(x => x.minutesAgo === 2).screenPageViews, 5)
   assert.equal(okGa.payload.aggregate.daily.points.length, 7)
   assert.equal(okGa.payload.aggregate.daily.points.find(x => x.date === '2023-11-14').screenPageViews, 8)
+  const historical = okGa.payload.aggregate.historicalCountries
+  assert.equal(historical.subjectToThresholding, true)
+  assert.deepEqual(historical.rows.map(r => [r.country, r.totalUsers, r.screenPageViews]), [['India', 25, 80], ['Germany', 11, 18], ['(not set)', 2, 4]])
+  assert.equal(okGa.payload.realtime.countries[0].activeUsers, 4, 'Separate realtime country metric unchanged')
+  assert.equal(historicalRequests.length, 10)
+  assert(historicalRequests.every(body => body.dateRanges[0].startDate === '2023-11-09' && body.dateRanges[0].endDate === '2023-11-15'))
+  assert.equal(okGa.payload.aggregate.business.devices.status, 'ok')
+  assert.equal(okGa.payload.aggregate.business.events.status, 'ok')
   const callsAfterFirst = gaCalls
   await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 + 30_000 })
   assert.equal(gaCalls, callsAfterFirst)
   await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 + 90_000 })
   assert.equal(gaCalls, callsAfterFirst + 3)
+
+  historicalRequests.length = 0
+  const customOpts = { fetchImpl: mockFetch, now: t0 + 90_000, startDate: '2023-11-01', endDate: '2023-11-04' }
+  const customGa = await queryGa4Analytics(db, gaCfg, 'custom', customOpts)
+  assert.equal(customGa.payload.dateRange.days, 4)
+  assert.equal(customGa.payload.aggregate.daily.points.length, 4)
+  assert.equal(historicalRequests.length, 10)
+  assert(historicalRequests.every(body => body.dateRanges[0].startDate === '2023-11-01' && body.dateRanges[0].endDate === '2023-11-04'))
+  const customCalls = gaCalls
+  await queryGa4Analytics(db, gaCfg, 'custom', customOpts)
+  assert.equal(gaCalls, customCalls, 'Same resolved dates hit cache')
+  await queryGa4Analytics(db, gaCfg, 'custom', { ...customOpts, startDate: '2023-10-01' })
+  assert.equal(gaCalls, customCalls + 10, 'Different custom dates are not served another range')
+  const countryFailureFetch = async (u, init) => {
+    if (String(u).includes(':runReport') && JSON.parse(init.body).dimensions?.[0]?.name === 'country') return new Response('optional failure', { status: 500 })
+    return mockFetch(u, init)
+  }
+  clearGa4Cache()
+  const partial = await queryGa4Analytics(db, gaCfg, '365d', { fetchImpl: countryFailureFetch, now: t0 })
+  assert.equal(partial.httpStatus, 200)
+  assert.equal(partial.payload.aggregate.historicalCountries, null)
+  assert.equal(partial.payload.aggregate.totalUsers, 50)
+  assert.equal(partial.payload.aggregate.daily.points.length, 365)
 
   clearGa4Cache()
   const emptyFetch = async (u) =>
@@ -464,6 +537,7 @@ try {
   assert.equal(emptyGa.httpStatus, 200)
   assert.equal(emptyGa.payload.isEmpty, true)
   assert.equal(emptyGa.payload.aggregate.totalUsers, 0)
+  assert.deepEqual(emptyGa.payload.aggregate.historicalCountries.rows, [])
 
   clearGa4Cache()
   const errFetch = async (u) =>

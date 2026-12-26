@@ -1,5 +1,6 @@
 import { digest, open, random, requireOk as ok, safeErrorCode, seal } from './security.mjs'
 import { audit } from './db.mjs'
+import { fetchBusinessReports } from './ga4-business.mjs'
 
 const GA_SCOPE = 'https://www.googleapis.com/auth/analytics.readonly'
 const AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
@@ -11,6 +12,9 @@ const MEASUREMENT_ID = 'G-KKZN6CKBR3'
 const FIXED_PROPERTY_ID = '554638120'
 const REALTIME_TTL_MS = 60_000
 const AGGREGATE_TTL_MS = 600_000
+const AGGREGATE_CACHE_LIMIT = 12
+const PROPERTY_TIMEZONE = "Asia/Kolkata"
+const DAY_MS = 86_400_000
 const STATE_TTL_MS = 600_000
 const UPSTREAM_TIMEOUT_MS = 8_000
 
@@ -280,7 +284,7 @@ function parseMinutes(raw) {
 }
 
 // The API returns dates in the property's timezone, not the server/browser timezone.
-function parseDaily(raw, days, now) {
+function parseDaily(raw, selected) {
   if (!validChartReport(raw)) return null
   const values = new Map()
   for (const row of reportRows(raw)) {
@@ -289,19 +293,15 @@ function parseDaily(raw, days, now) {
     const date = label.slice(0, 4) + '-' + label.slice(4, 6) + '-' + label.slice(6)
     values.set(date, { date, totalUsers: numMetric(row, 0), sessions: numMetric(row, 1), screenPageViews: numMetric(row, 2) })
   }
-  const timeZone = typeof raw.metadata?.timeZone === 'string' ? raw.metadata.timeZone : null
-  if (timeZone && raw.metadata?.subjectToThresholding !== true && raw.metadata?.dataLossFromOtherRow !== true) {
-    try {
-      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(now)).map(p => [p.type, p.value]))
-      const today = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))
-      const points = Array.from({ length: days }, (_, i) => {
-        const date = new Date(today - (days - i - 1) * 86400000).toISOString().slice(0, 10)
-        return values.get(date) || { date, totalUsers: 0, sessions: 0, screenPageViews: 0 }
-      })
-      return { timeZone, completeCalendar: true, points }
-    } catch {
-      // Preserve genuine returned dates even if timezone metadata is unavailable.
-    }
+  const timeZone = typeof raw.metadata?.timeZone === 'string' ? raw.metadata.timeZone : selected.timeZone
+  const seed = Date.parse(selected.startDate + 'T00:00:00Z')
+  if (raw.metadata?.subjectToThresholding !== true && raw.metadata?.dataLossFromOtherRow !== true &&
+      !(Array.isArray(raw.metadata?.samplingMetadatas) && raw.metadata.samplingMetadatas.length)) {
+    const points = Array.from({ length: selected.days }, (_, i) => {
+      const date = new Date(seed + i * DAY_MS).toISOString().slice(0, 10)
+      return values.get(date) || { date, totalUsers: 0, sessions: 0, screenPageViews: 0 }
+    })
+    return { timeZone, completeCalendar: true, points }
   }
   return { timeZone, completeCalendar: false, points: [...values.values()].sort((a, b) => a.date.localeCompare(b.date)) }
 }
@@ -319,7 +319,31 @@ function parseRealtime(totalsRaw, countriesRaw, minutesRaw, now) {
   return { activeUsers, screenPageViews, countries, minutes: parseMinutes(minutesRaw), fetchedAt: new Date(now).toISOString() }
 }
 
-function parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, days, now) {
+function parseHistoricalCountries(raw) {
+  if (!validChartReport(raw)) return null
+  const rows = []
+  for (const row of reportRows(raw)) {
+    const country = row?.dimensionValues?.[0]?.value
+    const values = row?.metricValues
+    if (typeof country !== 'string' || !Array.isArray(values) || values.length < 2 ||
+        values.slice(0, 2).some(metric => typeof metric.value !== 'string' || !/^\d+$/.test(metric.value) || !Number.isSafeInteger(Number(metric.value)))) return null
+    rows.push({
+      country: country.trim() || '(not set)',
+      totalUsers: numMetric(row, 0),
+      screenPageViews: numMetric(row, 1),
+    })
+  }
+  rows.sort((a, b) => b.totalUsers - a.totalUsers || a.country.localeCompare(b.country))
+  return {
+    rows,
+    rowCount: Number.isSafeInteger(raw.rowCount) && raw.rowCount >= rows.length ? raw.rowCount : rows.length,
+    subjectToThresholding: raw.metadata?.subjectToThresholding === true,
+    dataLossFromOtherRow: raw.metadata?.dataLossFromOtherRow === true,
+    sampled: Array.isArray(raw.metadata?.samplingMetadatas) && raw.metadata.samplingMetadatas.length > 0,
+  }
+}
+
+function parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, countryRaw, business, selected, now) {
   const sRow = Array.isArray(summaryRaw?.rows) ? summaryRaw.rows[0] : null
   const totalUsers = numMetric(sRow, 0)
   const sessions = numMetric(sRow, 1)
@@ -348,12 +372,72 @@ function parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, days, now) 
     engagementRate,
     topPaths,
     channels,
-    daily: parseDaily(dailyRaw, days, now),
+    daily: parseDaily(dailyRaw, selected),
+    historicalCountries: parseHistoricalCountries(countryRaw),
+    business,
     fetchedAt: new Date(now).toISOString(),
   }
 }
 
+function propertyToday(now) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: PROPERTY_TIMEZONE, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(now)).map(v => [v.type, v.value]))
+  return p.year + '-' + p.month + '-' + p.day
+}
+function realIsoDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const ms = Date.parse(value + 'T00:00:00Z')
+  return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === value
+}
+function isoShift(value, days) {
+  return new Date(Date.parse(value + 'T00:00:00Z') + days * DAY_MS).toISOString().slice(0, 10)
+}
+
+export function resolveGa4Range(range = '7d', dates = {}, now = Date.now()) {
+  ok(['7d', '30d', '365d', 'ytd', 'custom'].includes(range), 400)
+  const today = propertyToday(now)
+  const { startDate: customStart, endDate: customEnd } = dates
+  let startDate, endDate, label
+  if (range === 'custom') {
+    ok(realIsoDate(customStart) && realIsoDate(customEnd) && customStart <= customEnd && customEnd <= today, 400)
+    startDate = customStart
+    endDate = customEnd
+    label = 'Custom range'
+  } else {
+    ok(customStart === undefined && customEnd === undefined, 400)
+    endDate = today
+    if (range === 'ytd') {
+      startDate = today.slice(0, 4) + '-01-01'
+      label = 'Current year'
+    } else {
+      const days = range === '365d' ? 365 : range === '30d' ? 30 : 7
+      startDate = isoShift(today, -(days - 1))
+      label = 'Last ' + days + ' days'
+    }
+  }
+  const days = Math.round((Date.parse(endDate + 'T00:00:00Z') - Date.parse(startDate + 'T00:00:00Z')) / DAY_MS) + 1
+  ok(days >= 1 && days <= 366, 400)
+  return { startDate, endDate, days, timeZone: PROPERTY_TIMEZONE, dateLabel: label + ' (' + startDate + ' to ' + endDate + ')' }
+}
+
+function getAggregateCacheEntry(key, now) {
+  for (const [k, value] of aggregateCache) if (value.expiresAt <= now) aggregateCache.delete(k)
+  const entry = aggregateCache.get(key)
+  if (entry) {
+    aggregateCache.delete(key)
+    aggregateCache.set(key, entry)
+  }
+  return entry
+}
+function putAggregateCacheEntry(key, value) {
+  aggregateCache.delete(key)
+  aggregateCache.set(key, value)
+  while (aggregateCache.size > AGGREGATE_CACHE_LIMIT) aggregateCache.delete(aggregateCache.keys().next().value)
+}
+
 export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
+  const now = Number(opts.now ?? Date.now())
+  const selected = resolveGa4Range(range, { startDate: opts.startDate, endDate: opts.endDate }, now)
+  const { startDate, endDate, dateLabel } = selected
   const cfg = resolveGa4Config(c)
   if (!cfg.configured) {
     return {
@@ -367,15 +451,12 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
   }
 
   const fetchImpl = opts.fetchImpl || globalThis.fetch
-  const now = Number(opts.now || Date.now())
-  const days = range === '30d' ? 30 : 7
-  const startDate = (days - 1) + 'daysAgo'
-  const dateLabel = range === '30d' ? 'Last 30 days (including today)' : 'Last 7 days (including today)'
+
 
   try {
     const rtFresh = realtimeCache.propertyId === cfg.propertyId && realtimeCache.data && realtimeCache.expiresAt > now
-    const aggKey = `${cfg.propertyId}:${range}`
-    const aggEntry = aggregateCache.get(aggKey)
+    const aggKey = cfg.propertyId + ":" + startDate + ":" + endDate
+    const aggEntry = getAggregateCacheEntry(aggKey, now)
     const aggFresh = Boolean(aggEntry && aggEntry.expiresAt > now)
 
     let realtime = rtFresh ? realtimeCache.data : null
@@ -443,7 +524,7 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
               cfg.propertyId,
               'runReport',
               {
-                dateRanges: [{ startDate, endDate: 'today' }],
+                dateRanges: [{ startDate, endDate }],
                 metrics: [
                   { name: 'totalUsers' },
                   { name: 'sessions' },
@@ -459,7 +540,7 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
               cfg.propertyId,
               'runReport',
               {
-                dateRanges: [{ startDate, endDate: 'today' }],
+                dateRanges: [{ startDate, endDate }],
                 dimensions: [{ name: 'pagePath' }],
                 metrics: [{ name: 'screenPageViews' }, { name: 'totalUsers' }],
                 orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
@@ -472,7 +553,7 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
               cfg.propertyId,
               'runReport',
               {
-                dateRanges: [{ startDate, endDate: 'today' }],
+                dateRanges: [{ startDate, endDate }],
                 dimensions: [{ name: 'sessionDefaultChannelGroup' }],
                 metrics: [{ name: 'sessions' }, { name: 'totalUsers' }],
                 orderBys: [{ metric: { metricName: 'sessions' }, desc: true }],
@@ -485,19 +566,33 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
               cfg.propertyId,
               'runReport',
               {
-                dateRanges: [{ startDate, endDate: 'today' }],
+                dateRanges: [{ startDate, endDate }],
                 dimensions: [{ name: 'date' }],
                 metrics: [{ name: 'totalUsers' }, { name: 'sessions' }, { name: 'screenPageViews' }],
                 orderBys: [{ dimension: { dimensionName: 'date' } }],
                 keepEmptyRows: true,
-                limit: 30,
+                limit: 366,
               },
               token,
               fetchImpl,
             ).catch(() => null),
-          ]).then(([summaryRaw, pathsRaw, channelsRaw, dailyRaw]) => {
-            aggregate = parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, days, now)
-            aggregateCache.set(aggKey, { data: aggregate, expiresAt: now + AGGREGATE_TTL_MS })
+            postGa(
+              cfg.propertyId,
+              'runReport',
+              {
+                dateRanges: [{ startDate, endDate }],
+                dimensions: [{ name: 'country' }],
+                metrics: [{ name: 'totalUsers' }, { name: 'screenPageViews' }],
+                orderBys: [{ metric: { metricName: 'totalUsers' }, desc: true }],
+                limit: 12,
+              },
+              token,
+              fetchImpl,
+            ).catch(() => null),
+            fetchBusinessReports(body => postGa(cfg.propertyId, 'runReport', body, token, fetchImpl), { startDate, endDate }).catch(() => null),
+          ]).then(([summaryRaw, pathsRaw, channelsRaw, dailyRaw, countryRaw, business]) => {
+            aggregate = parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, countryRaw, business, selected, now)
+            putAggregateCacheEntry(aggKey, { data: aggregate, expiresAt: now + AGGREGATE_TTL_MS })
           }),
         )
       }
@@ -521,6 +616,7 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
         measurementId: MEASUREMENT_ID,
         range,
         dateLabel,
+        dateRange: { startDate, endDate, days: selected.days, timeZone: selected.timeZone },
         refreshedAt: new Date(now).toISOString(),
         realtime,
         aggregate,

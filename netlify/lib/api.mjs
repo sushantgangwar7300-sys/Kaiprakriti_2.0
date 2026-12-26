@@ -180,9 +180,11 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
   if (apiPath === 'analytics' && req.method === 'GET') {
     ok(u, 401)
     ok(['admin', 'adviser'].includes(u.role), 403)
-    const rangeParam = url.searchParams.get('range') || '7d'
-    const parsedRange = z.enum(['7d', '30d']).parse(rangeParam)
-    const result = await queryGa4Analytics(db, c, parsedRange)
+    const parsedRange = z.enum(['7d', '30d', '365d', 'ytd', 'custom']).parse(url.searchParams.get('range') ?? '7d')
+    const startDate = url.searchParams.get('startDate') ?? undefined
+    const endDate = url.searchParams.get('endDate') ?? undefined
+    ok(['range', 'startDate', 'endDate'].every(key => url.searchParams.getAll(key).length <= 1), 400)
+    const result = await queryGa4Analytics(db, c, parsedRange, { startDate, endDate })
     return new Response(JSON.stringify(result.payload), { status: result.httpStatus, headers })
   }
 
@@ -292,8 +294,12 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
 
   if (apiPath === 'analytics') {
     ok(['admin', 'adviser'].includes(u.role), 403)
-    const f = z.strictObject({ range: z.enum(['7d', '30d']).default('7d') }).parse(b)
-    const result = await queryGa4Analytics(db, c, f.range)
+    const f = z.strictObject({
+      range: z.enum(['7d', '30d', '365d', 'ytd', 'custom']).default('7d'),
+      startDate: z.string().max(10).optional(),
+      endDate: z.string().max(10).optional(),
+    }).parse(b)
+    const result = await queryGa4Analytics(db, c, f.range, { startDate: f.startDate, endDate: f.endDate })
     return json(result.payload, result.httpStatus)
   }
 

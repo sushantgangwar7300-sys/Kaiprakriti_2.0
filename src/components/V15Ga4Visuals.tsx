@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { Activity, CalendarDays } from 'lucide-react';
 import type { V15AnalyticsResponse } from '../services/v15Api';
+import type { Ga4BusinessReports } from './V15Ga4BusinessIntelligence';
 
 type Minute = { minutesAgo: number; activeUsers: number; screenPageViews: number };
 type DailyPoint = { date: string; totalUsers: number; sessions: number; screenPageViews: number };
@@ -10,6 +11,14 @@ export type VisualAnalyticsResponse = Omit<V15AnalyticsResponse, 'realtime' | 'a
   realtime?: BaseRealtime & { minutes?: Minute[] | null; fetchedAt?: string };
   aggregate?: BaseAggregate & {
     daily?: { timeZone: string | null; completeCalendar: boolean; points: DailyPoint[] } | null;
+    business?: Ga4BusinessReports | null;
+    historicalCountries?: {
+      rows: { country: string; totalUsers: number; screenPageViews: number }[];
+      rowCount: number;
+      subjectToThresholding: boolean;
+      dataLossFromOtherRow: boolean;
+      sampled: boolean;
+    } | null;
     fetchedAt?: string;
   };
 };
@@ -74,7 +83,7 @@ const Chart: React.FC<{ points: ChartPoint[]; metric: string; bars?: boolean; ti
           <>
             {points.length > 1 && <polygon points={fill} fill={'url(#' + uid + '-fill)'} />}
             {points.length > 1 && <polyline points={polyline} fill="none" stroke={tint} strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" />}
-            {points.map((p, i) => (
+            {points.map((p, i) => (points.length <= 60 || i % 7 === 0 || i === points.length - 1) && (
               <g key={i}>
                 <circle cx={xAt(i)} cy={yAt(p.value)} r={points.length > 10 ? 2.5 : 4} fill={tint} stroke="white" strokeWidth="1.5" />
                 <circle cx={xAt(i)} cy={yAt(p.value)} r="10" fill="transparent"><title>{p.longLabel + ': ' + nfmt.format(p.value) + ' ' + metric}</title></circle>
@@ -119,7 +128,7 @@ export const V15Ga4Visuals: React.FC<{ data: VisualAnalyticsResponse }> = ({ dat
   }));
   const daily = data.aggregate?.daily;
   const dailyPoints: ChartPoint[] = (daily?.points || []).map(p => ({
-    label: shortDate(p.date), longLabel: shortDate(p.date), value: p[dailyMetric],
+    label: shortDate(p.date), longLabel: p.date, value: p[dailyMetric],
   }));
   return (
     <div className="grid grid-cols-1 xl:grid-cols-5 gap-5" data-testid="ga4-visual-timelines">
@@ -138,7 +147,7 @@ export const V15Ga4Visuals: React.FC<{ data: VisualAnalyticsResponse }> = ({ dat
             <span className="text-sm text-[#657675]">{dailyName.toLowerCase()} on {dailyPoints[dailyPoints.length - 1].label}</span>
           </div>
           <Chart points={dailyPoints} metric={dailyName} />
-          <p className="text-[11px] leading-relaxed text-[#657675]">{daily.completeCalendar ? 'Includes each day in the selected period. Today is partial.' : 'Only dates returned by Google are shown; omitted days are not estimated.'} Daily unique users may overlap across dates.</p>
+          <p className="text-[11px] leading-relaxed text-[#657675]">{daily.completeCalendar ? 'Includes each day in the selected period. Today, if included, is partial.' : 'Only dates returned by Google are shown; omitted days are not estimated.'} Daily unique users may overlap across dates.</p>
         </>}
       </section>
       <section className="min-w-0 xl:col-span-2 rounded-3xl border border-[#E7E3DC] bg-white shadow-sm p-4 sm:p-6 space-y-4">

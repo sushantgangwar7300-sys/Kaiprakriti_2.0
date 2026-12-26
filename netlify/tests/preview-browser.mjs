@@ -237,6 +237,56 @@ try {
       await analyticsPanel.getByText('GA4 Reporting Not Configured on Server').waitFor({ timeout: 5000 })
       assert.equal(await page.getByText(/Active Decision-Makers/).count(), 0)
       assert.equal(await page.getByText(/G-KP82910XZ/).count(), 0)
+
+      // Connected data fixture tests UI only; all numbers are synthetic, never sent to GA4.
+      const reportRequests = [];
+      const report = (label, metrics) => ({status:'ok',rows:[{label,metrics}],rowCount:1,flags:[]})
+      await page.route(url => url.pathname === '/api/v1/analytics', async route => {
+        const url = new URL(route.request().url())
+        const range = url.searchParams.get('range') || '7d'
+        reportRequests.push([range,url.searchParams.get('startDate'),url.searchParams.get('endDate')])
+        const endDate=url.searchParams.get('endDate') || '2026-12-26'
+        const end=Date.parse(endDate+'T00:00:00Z')
+        const days=range==='365d'?365:range==='ytd'?360:range==='30d'?30:7
+        const startDate=url.searchParams.get('startDate') || (range==='ytd'?'2026-01-01':new Date(end-(days-1)*86400000).toISOString().slice(0,10))
+        const count=Math.round((end-Date.parse(startDate+'T00:00:00Z'))/86400000)+1
+        const points=Array.from({length:count},(_,i)=>({date:new Date(Date.parse(startDate+'T00:00:00Z')+i*86400000).toISOString().slice(0,10),totalUsers:i%4,sessions:i%5,screenPageViews:i%7}))
+        const payload={status:'ok',isEmpty:false,propertyId:'554638120',measurementId:'G-KKZN6CKBR3',range,dateLabel:'Fixture '+range,
+          dateRange:{startDate,endDate,days:count,timeZone:'Asia/Kolkata'},refreshedAt:new Date().toISOString(),
+          realtime:{activeUsers:2,screenPageViews:3,countries:[{country:'Realtime test country',activeUsers:2,screenPageViews:3}],minutes:Array.from({length:30},(_,i)=>({minutesAgo:29-i,activeUsers:i%2,screenPageViews:i%3})),fetchedAt:new Date().toISOString()},
+          aggregate:{totalUsers:23,sessions:45,screenPageViews:113,avgEngagementSeconds:34,engagementRate:.55,topPaths:[{path:'/',screenPageViews:71,totalUsers:23}],channels:[{channel:'Direct',sessions:25,totalUsers:15}],daily:{timeZone:'Asia/Kolkata',completeCalendar:true,points},historicalCountries:{rows:[{country:'Historical fixture '+range,totalUsers:12,screenPageViews:31}],rowCount:1,subjectToThresholding:false,dataLossFromOtherRow:false,sampled:false},business:{
+            devices:report('mobile',{activeUsers:12,totalUsers:14,newUsers:7}),
+            acquisition:report('fixture / referral',{sessions:14,totalUsers:9}),
+            landingPages:report('/academy',{sessions:11,engagedSessions:7,engagementRate:.64}),
+            events:report('form_submit',{eventCount:5,keyEvents:2}),
+            technology:report('Android',{activeUsers:8,totalUsers:9})
+          },fetchedAt:new Date().toISOString()}}
+        await route.fulfill({status:200,contentType:'application/json',json:payload})
+      })
+      await analyticsPanel.getByRole('button',{name:'Refresh',exact:true}).click()
+      const countries=analyticsPanel.getByTestId('ga4-historical-countries')
+      await countries.getByText('Historical fixture 7d').waitFor({timeout:8000})
+      const intelligence=analyticsPanel.getByTestId('v15-ga4-business-intelligence')
+      await intelligence.getByRole('heading',{name:'Analytics Intelligence'}).waitFor()
+      await intelligence.getByRole('button',{name:'Key events',exact:true}).click()
+      await intelligence.getByRole('heading',{name:'Events and business objectives'}).waitFor()
+      await intelligence.getByText('form_submit',{exact:true}).first().waitFor()
+      const rangeGroup=analyticsPanel.getByRole('group',{name:'Historical report date range'})
+      await rangeGroup.getByRole('button',{name:'365 days',exact:true}).click()
+      await countries.getByText('Historical fixture 365d').waitFor({timeout:8000})
+      await rangeGroup.getByRole('button',{name:'Current year',exact:true}).click()
+      await countries.getByText('Historical fixture ytd').waitFor({timeout:8000})
+      await rangeGroup.getByRole('button',{name:'Custom',exact:true}).click()
+      await analyticsPanel.getByLabel('Start date').fill('2026-12-01')
+      await analyticsPanel.getByLabel('End date').fill('2026-12-05')
+      await analyticsPanel.getByRole('button',{name:'Apply dates',exact:true}).click()
+      await countries.getByText('Historical fixture custom').waitFor({timeout:8000})
+      assert(reportRequests.some(r=>r[0]==='custom'&&r[1]==='2026-12-01'&&r[2]==='2026-12-05'))
+      assert(reportRequests.some(r=>r[0]==='365d') && reportRequests.some(r=>r[0]==='ytd'))
+      await analyticsPanel.getByRole('heading',{name:'Last 30 minutes'}).waitFor()
+      assert(await analyticsPanel.evaluate(e=>e.scrollWidth<=e.clientWidth+3),'Analytics section must not overflow mobile width')
+      await page.unroute(url=>url.pathname === '/api/v1/analytics')
+
       // Simulate expiry in a synthetic browser session; focusing must automatically show login.
       await page.context().clearCookies();
       await page.evaluate(()=>window.dispatchEvent(new Event('focus')));

@@ -193,13 +193,17 @@ export async function deleteV15Lead(id: string): Promise<void> {
   await postV15('delete', { id });
 }
 
+export type AnalyticsRange = '7d' | '30d' | '365d' | 'ytd' | 'custom';
+export type AnalyticsCustomDates = { startDate: string; endDate: string };
+
 export interface V15AnalyticsResponse {
   status: 'ok' | 'unconfigured' | 'disconnected' | 'upstream_error';
   isEmpty?: boolean;
   code?: string;
   propertyId: string;
   measurementId: string;
-  range?: '7d' | '30d';
+  range?: AnalyticsRange;
+  dateRange?: AnalyticsCustomDates & { days: number; timeZone: string };
   dateLabel?: string;
   refreshedAt?: string;
   realtime?: {
@@ -218,8 +222,13 @@ export interface V15AnalyticsResponse {
   };
 }
 
-export async function fetchV15Analytics(range: '7d' | '30d' = '7d'): Promise<V15AnalyticsResponse> {
-  const r = await fetch(`/api/v1/analytics?range=${encodeURIComponent(range)}`, {
+export async function fetchV15Analytics(range: AnalyticsRange = '7d', dates?: AnalyticsCustomDates): Promise<V15AnalyticsResponse> {
+  const params = new URLSearchParams({ range });
+  if (range === 'custom' && dates) {
+    params.set('startDate', dates.startDate);
+    params.set('endDate', dates.endDate);
+  }
+  const r = await fetch('/api/v1/analytics?' + params.toString(), {
     method: 'GET',
     credentials: 'same-origin',
     cache: 'no-store',
@@ -233,6 +242,9 @@ export async function fetchV15Analytics(range: '7d' | '30d' = '7d'): Promise<V15
   const data = (await r.json().catch(() => null)) as V15AnalyticsResponse | null;
   if (r.status === 502 && data?.status === 'upstream_error') {
     return data;
+  }
+  if (r.status === 400) {
+    throw Object.assign(new Error('Invalid reporting dates. Choose up to 366 inclusive days ending no later than today in India.'), { code: 'INVALID_RANGE' });
   }
   if (!r.ok || !data) {
     throw Object.assign(new Error('Unable to load GA4 analytics.'), { code: 'UPSTREAM_ERROR' });
