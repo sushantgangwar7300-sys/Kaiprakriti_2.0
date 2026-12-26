@@ -133,13 +133,15 @@ export default function App() {
     }
   }, []);
 
-  // Update document title & GA4 pageview on route change
+  // Update document title & GA4 pageview on public route changes only (never track /admin* or PII)
   useEffect(() => {
     const title = getPageTitle(pathname);
     document.title = title;
 
+    if (pathname === '/admin' || pathname === '/admin-login') return;
+
     if (typeof window !== 'undefined' && (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag) {
-      (window as unknown as { gtag: (...args: unknown[]) => void }).gtag('config', 'G-KKZN6CKBR3', {
+      (window as unknown as { gtag: (...args: unknown[]) => void }).gtag('event', 'page_view', {
         page_path: `${pathname}${search}`,
         page_title: title,
       });

@@ -8,6 +8,13 @@ import { handleApi, PUBLIC_SOURCES } from '../lib/api.mjs'
 import healthHandler from '../functions/health.mjs'
 import { run, processBatch, transport, createRateLimiter } from '../lib/jobs.mjs'
 import { sign } from '../lib/academy.mjs'
+import {
+  clearGa4Cache,
+  disconnectGa4,
+  handleGa4OAuthCallback,
+  queryGa4Analytics,
+  startGa4OAuth,
+} from '../lib/ga4.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 
@@ -65,6 +72,11 @@ const scanFiles = (dir) => {
 scanFiles(path.join(ROOT, 'src'))
 scanFiles(path.join(ROOT, 'netlify'))
 assert(!fs.readFileSync(path.join(ROOT, 'server.ts'), 'utf8').toLowerCase().includes(forbiddenFragment))
+const adminDashSrc = fs.readFileSync(path.join(ROOT, 'src/pages/AdminDashboardPage.tsx'), 'utf8')
+assert(!adminDashSrc.includes('MOCK_ANALYTICS'), 'AdminDashboardPage must not use fabricated MOCK_ANALYTICS')
+assert(!adminDashSrc.includes('G-KP82910XZ'), 'AdminDashboardPage must not contain fake GA4 stream ID')
+const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8')
+assert(appSrc.includes("pathname === '/admin' || pathname === '/admin-login'"), 'App.tsx must exclude /admin* from gtag tracking')
 if (fs.existsSync(path.join(ROOT, 'dist'))) {
   scanFiles(path.join(ROOT, 'dist'))
 }
@@ -253,11 +265,177 @@ try {
   assert.equal(allow(1000), true)
   assert.equal(allow(1001), false)
 
-  // Admin + Razorpay/course extensibility + key rotation + backup/restore
+  // Admin + GA4 OAuth PKCE + Razorpay/course extensibility + key rotation + backup/restore
+  await call('analytics?range=7d', null, 401)
+  await call('analytics/connect/start', {}, 401)
+  await call('analytics/oauth/callback?code=x&state=y', null, 401)
   const pass = random()
   for (const login of ['admin', 'student']) await createAccount(db, login, pass, login)
   await call('login', { login: 'admin', password: random() }, 401)
   await call('login', { login: 'admin', password: pass })
+  await call('analytics?range=90d', null, 400)
+  const uncfg = await call('analytics?range=7d', null, 200)
+  assert.equal(uncfg.status, 'unconfigured')
+  assert.equal(uncfg.propertyId, '554638120')
+  assert.equal(uncfg.measurementId, 'G-KKZN6CKBR3')
+
+  // Synthetic OAuth PKCE start, session/state binding, replay prevention, encrypted refresh token & mocked GA4 reports
+  clearGa4Cache()
+  const [adminRow] = await db.q("select id from accounts where login='admin'")
+  const gaCfg = {
+    ...c,
+    prod: true,
+    env: {
+      GA4_OAUTH_CLIENT_ID: 'synthetic-client-id.apps.googleusercontent.invalid',
+      GA4_OAUTH_CLIENT_SECRET: 'synthetic-client-secret',
+      GA4_PROPERTY_ID: '554638120',
+    },
+  }
+  const discRes = await queryGa4Analytics(db, gaCfg, '7d')
+  assert.equal(discRes.payload.status, 'disconnected')
+
+  const sessDigest = 'synthetic-session-digest'
+  const { authUrl } = await startGa4OAuth(db, gaCfg, sessDigest, adminRow.id)
+  const parsedAuth = new URL(authUrl)
+  assert.equal(parsedAuth.origin, 'https://accounts.google.com')
+  assert.equal(parsedAuth.searchParams.get('redirect_uri'), 'https://kaiprakriti.com/api/v1/analytics/oauth/callback')
+  assert.equal(parsedAuth.searchParams.get('scope'), 'https://www.googleapis.com/auth/analytics.readonly')
+  assert.equal(parsedAuth.searchParams.get('access_type'), 'offline')
+  assert.equal(parsedAuth.searchParams.get('prompt'), 'consent')
+  assert.equal(parsedAuth.searchParams.get('code_challenge_method'), 'S256')
+  const oauthState = parsedAuth.searchParams.get('state')
+
+  assert.equal(
+    await handleGa4OAuthCallback(
+      db,
+      gaCfg,
+      new URL(`https://kaiprakriti.com/api/v1/analytics/oauth/callback?code=auth-code-1&state=${oauthState}`),
+      'wrong-session-digest',
+      adminRow.id,
+    ),
+    '/admin?ga4=invalid_state',
+  )
+
+  let gaCalls = 0
+  let tokenExchangeBody = ''
+  const syntheticRefresh = 'synthetic-refresh-token-value'
+  const mockFetch = async (targetUrl, init) => {
+    gaCalls++
+    const u = String(targetUrl)
+    if (u.includes('oauth2.googleapis.com/token')) {
+      tokenExchangeBody = init.body
+      return new Response(
+        JSON.stringify({
+          access_token: 'mock-access-tok',
+          refresh_token: syntheticRefresh,
+          expires_in: 3600,
+          scope: 'https://www.googleapis.com/auth/analytics.readonly',
+        }),
+        { status: 200 },
+      )
+    }
+    if (u.includes('oauth2.googleapis.com/revoke')) {
+      return new Response('', { status: 200 })
+    }
+    const body = JSON.parse(init.body)
+    if (u.includes(':runRealtimeReport')) {
+      if (!body.dimensions) {
+        return new Response(
+          JSON.stringify({ rows: [{ metricValues: [{ value: '9' }, { value: '25' }] }] }),
+          { status: 200 },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          rows: [
+            { dimensionValues: [{ value: 'India' }], metricValues: [{ value: '4' }, { value: '12' }] },
+            { dimensionValues: [{ value: 'Germany' }], metricValues: [{ value: '3' }, { value: '8' }] },
+          ],
+        }),
+        { status: 200 },
+      )
+    }
+    if (body.dimensions?.[0]?.name === 'pagePath') {
+      return new Response(
+        JSON.stringify({ rows: [{ dimensionValues: [{ value: '/advisory/cbam' }], metricValues: [{ value: '42' }, { value: '20' }] }] }),
+        { status: 200 },
+      )
+    }
+    if (body.dimensions?.[0]?.name === 'sessionDefaultChannelGroup') {
+      return new Response(
+        JSON.stringify({ rows: [{ dimensionValues: [{ value: 'Organic Search' }], metricValues: [{ value: '30' }, { value: '18' }] }] }),
+        { status: 200 },
+      )
+    }
+    return new Response(
+      JSON.stringify({
+        rows: [{ metricValues: [{ value: '50' }, { value: '65' }, { value: '140' }, { value: '3900' }, { value: '0.72' }] }],
+      }),
+      { status: 200 },
+    )
+  }
+
+  const cbOk = await handleGa4OAuthCallback(
+    db,
+    gaCfg,
+    new URL(`https://kaiprakriti.com/api/v1/analytics/oauth/callback?code=auth-code-1&state=${oauthState}`),
+    sessDigest,
+    adminRow.id,
+    { fetchImpl: mockFetch },
+  )
+  assert.equal(cbOk, '/admin?ga4=connected')
+  assert(tokenExchangeBody.includes('code_verifier='), 'PKCE code_verifier must be sent to token endpoint')
+  const connRows = await db.q('select * from ga4_connections')
+  assert.equal(connRows.length, 1)
+  assert(!JSON.stringify(connRows).includes(syntheticRefresh), 'Refresh token must be encrypted at rest')
+
+  assert.equal(
+    await handleGa4OAuthCallback(
+      db,
+      gaCfg,
+      new URL(`https://kaiprakriti.com/api/v1/analytics/oauth/callback?code=auth-code-1&state=${oauthState}`),
+      sessDigest,
+      adminRow.id,
+      { fetchImpl: mockFetch },
+    ),
+    '/admin?ga4=invalid_state',
+  )
+
+  const t0 = 1_700_000_000_000
+  const okGa = await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 })
+  assert.equal(okGa.httpStatus, 200)
+  assert.equal(okGa.payload.status, 'ok')
+  assert.equal(okGa.payload.isEmpty, false)
+  assert.equal(okGa.payload.realtime.activeUsers, 9, 'Must use undimensioned realtime total, not sum of countries')
+  assert.equal(okGa.payload.aggregate.totalUsers, 50)
+  assert.equal(okGa.payload.aggregate.avgEngagementSeconds, 60)
+  const callsAfterFirst = gaCalls
+  await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 + 30_000 })
+  assert.equal(gaCalls, callsAfterFirst)
+  await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 + 90_000 })
+  assert.equal(gaCalls, callsAfterFirst + 2)
+
+  clearGa4Cache()
+  const emptyFetch = async (u) =>
+    String(u).includes('oauth2.googleapis.com')
+      ? new Response(JSON.stringify({ access_token: 'mock-tok', expires_in: 3600 }), { status: 200 })
+      : new Response(JSON.stringify({ rows: [] }), { status: 200 })
+  const emptyGa = await queryGa4Analytics(db, gaCfg, '30d', { fetchImpl: emptyFetch, now: t0 })
+  assert.equal(emptyGa.httpStatus, 200)
+  assert.equal(emptyGa.payload.isEmpty, true)
+  assert.equal(emptyGa.payload.aggregate.totalUsers, 0)
+
+  clearGa4Cache()
+  const errFetch = async (u) =>
+    String(u).includes('oauth2.googleapis.com')
+      ? new Response(JSON.stringify({ access_token: 'mock-tok', expires_in: 3600 }), { status: 200 })
+      : new Response('upstream err', { status: 500 })
+  const errGa = await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: errFetch, now: t0 })
+  assert.equal(errGa.httpStatus, 502)
+  assert.equal(errGa.payload.status, 'upstream_error')
+
+  await disconnectGa4(db, gaCfg, adminRow.id, { fetchImpl: mockFetch })
+  assert.equal((await queryGa4Analytics(db, gaCfg, '7d')).payload.status, 'disconnected')
   const listRes = await call('list', { category: '', topic: '', stage: '', offset: 0 })
   assert.equal(Number(listRes.total), 2)
   assert.equal((await call('detail', { id: leads[0].id })).email, contact.email)
@@ -269,6 +447,8 @@ try {
   await call('logout', {})
   await call('session')
   await call('login', { login: 'student', password: pass })
+  await call('analytics?range=7d', null, 403)
+  await call('analytics/connect/start', {}, 403)
   const ord = await call('reserve', { course: 'cbam-v15' })
   const att = await call('checkout', { order: ord.id, request: id() })
   const evt = { event: id(), attempt: att.id, state: 'paid', time: Date.now() }

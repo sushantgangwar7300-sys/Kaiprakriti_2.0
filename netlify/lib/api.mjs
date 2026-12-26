@@ -3,6 +3,7 @@ import { id, random, mac, same, digest, verify, seal, open, requireOk as ok } fr
 import { audit } from './db.mjs'
 import { enqueue, enqueueMailPair } from './jobs.mjs'
 import { academy, webhook } from './academy.mjs'
+import { disconnectGa4, handleGa4OAuthCallback, queryGa4Analytics, startGa4OAuth } from './ga4.mjs'
 
 const stage = z.enum(['new', 'contacted', 'qualified', 'closed'])
 
@@ -76,7 +77,22 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
   else ok(false, 404)
 
   if (
-    !['session', 'webhook', 'login', 'logout', 'lead', 'event', 'list', 'detail', 'follow', 'delete'].includes(apiPath) &&
+    ![
+      'session',
+      'webhook',
+      'login',
+      'logout',
+      'lead',
+      'event',
+      'analytics',
+      'analytics/connect/start',
+      'analytics/oauth/callback',
+      'analytics/disconnect',
+      'list',
+      'detail',
+      'follow',
+      'delete',
+    ].includes(apiPath) &&
     !ACADEMY_KNOWN.has(apiPath)
   ) {
     ok(false, 404)
@@ -135,6 +151,23 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
     const t = valid ? token : random()
     if (!valid) issue(t, 3600)
     return new Response(JSON.stringify({ csrf: csrf(t), role: u?.role }), { status: 200, headers })
+  }
+
+  // Authenticated admin-only GET endpoints (no CSRF header on top-level OAuth redirect or read-only GET)
+  if (apiPath === 'analytics/oauth/callback' && req.method === 'GET') {
+    ok(u && u.role === 'admin', 401)
+    const location = await handleGa4OAuthCallback(db, c, url, digest(token), u.id)
+    headers.set('Location', location)
+    return new Response(null, { status: 302, headers })
+  }
+
+  if (apiPath === 'analytics' && req.method === 'GET') {
+    ok(u, 401)
+    ok(['admin', 'adviser'].includes(u.role), 403)
+    const rangeParam = url.searchParams.get('range') || '7d'
+    const parsedRange = z.enum(['7d', '30d']).parse(rangeParam)
+    const result = await queryGa4Analytics(db, c, parsedRange)
+    return new Response(JSON.stringify(result.payload), { status: result.httpStatus, headers })
   }
 
   const reqOrigin = req.headers.get('origin') || ''
@@ -205,7 +238,10 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
     return json({})
   }
 
-  if (!['logout', 'list', 'detail', 'follow', 'delete'].includes(apiPath) && !ACADEMY_KNOWN.has(apiPath)) {
+  if (
+    !['logout', 'analytics', 'analytics/connect/start', 'analytics/disconnect', 'list', 'detail', 'follow', 'delete'].includes(apiPath) &&
+    !ACADEMY_KNOWN.has(apiPath)
+  ) {
     ok(false, 404)
   }
 
@@ -214,6 +250,23 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
     await q('delete from sessions where token=$1', [digest(token)])
     issue('', 0)
     return json({})
+  }
+
+  if (apiPath === 'analytics/connect/start') {
+    ok(u.role === 'admin', 403)
+    return json(await startGa4OAuth(db, c, digest(token), u.id))
+  }
+
+  if (apiPath === 'analytics/disconnect') {
+    ok(u.role === 'admin', 403)
+    return json(await disconnectGa4(db, c, u.id))
+  }
+
+  if (apiPath === 'analytics') {
+    ok(['admin', 'adviser'].includes(u.role), 403)
+    const f = z.strictObject({ range: z.enum(['7d', '30d']).default('7d') }).parse(b)
+    const result = await queryGa4Analytics(db, c, f.range)
+    return json(result.payload, result.httpStatus)
   }
 
   if (['list', 'detail', 'follow', 'delete'].includes(apiPath)) {

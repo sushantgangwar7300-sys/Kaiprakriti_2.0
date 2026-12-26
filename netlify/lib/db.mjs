@@ -5,7 +5,7 @@ import { id, seal, open, requireOk, hash } from './security.mjs'
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url))
 const MIGRATIONS_DIR = path.resolve(LIB_DIR, '../database/migrations')
-const MIGRATIONS = ['202612260001_v14_base.sql', '202612260002_v15_outbox.sql']
+const MIGRATIONS = ['202612260001_v14_base.sql', '202612260002_v15_outbox.sql', '202612260003_v15_ga4_oauth.sql']
 
 let cachedPool = null
 let cachedDsn = null
@@ -145,6 +145,7 @@ const tables = [
   'receipts',
   'progress',
   'certificates',
+  'ga4_connections',
 ]
 
 export async function backup(db, k) {
@@ -160,6 +161,7 @@ export function restore(db, k, box) {
   const data = open(box, 'kai-v15', k.backup)
   return db.tx(async (q) => {
     for (const l of data.leads) open(l.sealed, l.id, k.fields[l.kid])
+    for (const g of data.ga4_connections || []) open(g.sealed, g.property_id, k.fields[g.kid])
     for (const t of tables) {
       requireOk(!(await q('select 1 from ' + t + ' limit 1')).length)
       const rows = data[t] || []
@@ -189,6 +191,14 @@ export async function maintain(db, k, days) {
           l.id,
         ])
       }
+    }
+    await q('delete from ga4_oauth_states where expires<$1', [now])
+    for (const g of await q('select * from ga4_connections where kid<>$1 for update', [k.active])) {
+      await q('update ga4_connections set kid=$1,sealed=$2 where property_id=$3', [
+        k.active,
+        seal(open(g.sealed, g.property_id, k.fields[g.kid]), g.property_id, k.fields[k.active]),
+        g.property_id,
+      ])
     }
   })
 }

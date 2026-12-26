@@ -151,3 +151,61 @@ export async function followV15Lead(
 export async function deleteV15Lead(id: string): Promise<void> {
   await postV15('delete', { id });
 }
+
+export interface V15AnalyticsResponse {
+  status: 'ok' | 'unconfigured' | 'disconnected' | 'upstream_error';
+  isEmpty?: boolean;
+  code?: string;
+  propertyId: string;
+  measurementId: string;
+  range?: '7d' | '30d';
+  dateLabel?: string;
+  refreshedAt?: string;
+  realtime?: {
+    activeUsers: number;
+    screenPageViews: number;
+    countries: { country: string; activeUsers: number; screenPageViews: number }[];
+  };
+  aggregate?: {
+    totalUsers: number;
+    sessions: number;
+    screenPageViews: number;
+    avgEngagementSeconds: number;
+    engagementRate: number;
+    topPaths: { path: string; screenPageViews: number; totalUsers: number }[];
+    channels: { channel: string; sessions: number; totalUsers: number }[];
+  };
+}
+
+export async function fetchV15Analytics(range: '7d' | '30d' = '7d'): Promise<V15AnalyticsResponse> {
+  const r = await fetch(`/api/v1/analytics?range=${encodeURIComponent(range)}`, {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+
+  if (r.status === 401 || r.status === 403) {
+    throw Object.assign(new Error('Operator authentication required to view GA4 analytics.'), { code: 'UNAUTHORIZED' });
+  }
+
+  const data = (await r.json().catch(() => null)) as V15AnalyticsResponse | null;
+  if (r.status === 502 && data?.status === 'upstream_error') {
+    return data;
+  }
+  if (!r.ok || !data) {
+    throw Object.assign(new Error('Unable to load GA4 analytics.'), { code: 'UPSTREAM_ERROR' });
+  }
+  return data;
+}
+
+export async function startGa4ConnectV15(): Promise<string> {
+  const res = await postV15<{ authUrl: string }>('analytics/connect/start', {});
+  if (!res.authUrl) {
+    throw new Error('Unable to start Google Analytics authorization.');
+  }
+  return res.authUrl;
+}
+
+export async function disconnectGa4V15(): Promise<void> {
+  await postV15('analytics/disconnect', {});
+}

@@ -205,7 +205,16 @@ try {
       await banner.getByText('Notification status unavailable').waitFor({ timeout: 5000 })
       healthMode = 'disabled'
 
-      console.log('Preview browser: 18 route refreshes + error guard + both forms -> Thank You cards -> /admin + V15 notification status verified')
+      // 6. Verify Analytics tab uses real server-side GA4 endpoint (unconfigured locally) with no fake numbers
+      await page.getByRole('button', { name: /Analytics/i }).click()
+      const analyticsPanel = page.getByTestId('v15-analytics-panel')
+      await analyticsPanel.waitFor({ timeout: 5000 })
+      await analyticsPanel.getByText(/Property 554638120/).waitFor()
+      await analyticsPanel.getByText('GA4 Reporting Not Configured on Server').waitFor({ timeout: 5000 })
+      assert.equal(await page.getByText(/Active Decision-Makers/).count(), 0)
+      assert.equal(await page.getByText(/G-KP82910XZ/).count(), 0)
+
+      console.log('Preview browser: 18 route refreshes + error guard + both forms -> Thank You cards -> /admin + V15 status + GA4 verified')
     }
 
     assert.equal(errors.length, 0, `Errors at ${width}px: ${errors.join('; ')}`)

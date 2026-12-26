@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { PageId, Lead, BlogPost, ServiceItem, ServiceCategory } from '../types';
-import { getStoredLeads, updateLeadStatus, deleteLead, saveLead, fetchServerLeads, MOCK_ANALYTICS } from '../data/leadStore';
+import { getStoredLeads, updateLeadStatus, deleteLead, saveLead, fetchServerLeads } from '../data/leadStore';
+import { V15AnalyticsPanel } from '../components/V15AnalyticsPanel';
 import { INITIAL_BLOG_POSTS } from '../data/blogData';
 import { getStoredServices, saveService, updateService, deleteService } from '../data/servicesStore';
 import { KaiPrakritiEmblem } from '../components/KaiPrakritiEmblem';
@@ -737,164 +738,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <V15NotificationStatusBanner />
 
         {/* =========================================================
-            TAB 1: ANALYTICS & GROWTH
+            TAB 1: ANALYTICS & GROWTH (Real Server-Side GA4)
             ========================================================= */}
-        {activeTab === 'analytics' && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            
-            {/* Live Real-Time Banner */}
-            <div className="p-4 sm:p-5 rounded-3xl border border-[#3E6B48]/30 bg-gradient-to-r from-[#3E6B48]/10 via-[#FAF8F5] to-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div className="flex items-center space-x-3">
-                <span className="relative flex h-3.5 w-3.5">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#3E6B48] opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-[#3E6B48]"></span>
-                </span>
-                <div>
-                  <div className="text-sm font-bold text-[#264143]">
-                    {MOCK_ANALYTICS.activeNow} Active Decision-Makers Browsing Kai Prakriti
-                  </div>
-                  <p className="text-xs text-[#264143]/70 mt-0.5">
-                    GA4 Stream: G-KP82910XZ • Startup Launch & Organic Traffic Monitoring
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 text-xs font-medium text-[#264143] bg-white px-3.5 py-1.5 rounded-xl border border-[#E7E3DC] w-fit">
-                <span>Inquiry Conversion: <strong className="text-[#D96846] font-bold">{MOCK_ANALYTICS.conversionRate}%</strong></span>
-                <span className="text-slate-300">|</span>
-                <span>Avg Engagement: <strong className="text-[#3E6B48] font-bold">{MOCK_ANALYTICS.avgSessionDuration}</strong></span>
-              </div>
-            </div>
-
-            {/* 4 Metric Cards */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-              
-              <div className="p-5 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-2 hover:border-[#D96846] transition-colors">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#264143]/60">
-                  <span>Total Pageviews</span>
-                  <TrendingUp className="w-4 h-4 text-[#D96846]" />
-                </div>
-                <div className="font-serif text-2xl sm:text-3xl font-bold text-[#264143]">
-                  {MOCK_ANALYTICS.pageviews.toLocaleString()}
-                </div>
-                <div className="text-xs font-semibold text-[#3E6B48] flex items-center gap-1">
-                  <span>+18.4%</span>
-                  <span className="text-[#264143]/50 font-normal">organic search & LinkedIn</span>
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-2 hover:border-[#D96846] transition-colors">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#264143]/60">
-                  <span>Unique Visitors</span>
-                  <Users className="w-4 h-4 text-[#3E6B48]" />
-                </div>
-                <div className="font-serif text-2xl sm:text-3xl font-bold text-[#264143]">
-                  {MOCK_ANALYTICS.uniqueVisitors.toLocaleString()}
-                </div>
-                <div className="text-xs font-semibold text-[#3E6B48] flex items-center gap-1">
-                  <span>+14.2%</span>
-                  <span className="text-[#264143]/50 font-normal">enterprise interest</span>
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-2 hover:border-[#D96846] transition-colors">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#264143]/60">
-                  <span>Active Services</span>
-                  <Briefcase className="w-4 h-4 text-[#D96846]" />
-                </div>
-                <div className="font-serif text-2xl sm:text-3xl font-bold text-[#264143]">
-                  {services.length} Practices
-                </div>
-                <div className="text-xs font-semibold text-[#3E6B48] flex items-center gap-1">
-                  <span>3 featured</span>
-                  <span className="text-[#264143]/50 font-normal">on homepage</span>
-                </div>
-              </div>
-
-              <div className="p-5 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-2 hover:border-[#D96846] transition-colors">
-                <div className="flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-[#264143]/60">
-                  <span>Total Leads Ingested</span>
-                  <Database className="w-4 h-4 text-[#264143]" />
-                </div>
-                <div className="font-serif text-2xl sm:text-3xl font-bold text-[#264143]">
-                  {leads.length} Entities
-                </div>
-                <div className="text-xs font-semibold text-[#3E6B48] flex items-center gap-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>CRM synchronized</span>
-                </div>
-              </div>
-
-            </div>
-
-            {/* Channels & Top Regulatory Pages */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              
-              {/* Traffic Channels */}
-              <div className="lg:col-span-6 p-5 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-4">
-                <div>
-                  <h3 className="font-serif text-base sm:text-lg font-bold text-[#264143]">
-                    Traffic Acquisition Channels
-                  </h3>
-                  <p className="text-xs text-[#264143]/70 mt-0.5">
-                    How enterprise ESG directors and manufacturing leaders find Kai Prakriti:
-                  </p>
-                </div>
-
-                <div className="space-y-3.5 pt-1">
-                  {MOCK_ANALYTICS.topChannels.map((channel, idx) => (
-                    <div key={channel.channel} className="space-y-1.5">
-                      <div className="flex justify-between text-xs">
-                        <span className="font-medium text-[#264143]">{channel.channel}</span>
-                        <span className="font-semibold text-[#264143]">
-                          {channel.visitors.toLocaleString()} <span className="text-[#264143]/50 font-normal">({channel.share}%)</span>
-                        </span>
-                      </div>
-                      <div className="w-full h-2 rounded-full bg-[#FBF9F5] border border-[#E7E3DC] overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${
-                            idx % 2 === 0 ? 'bg-[#D96846]' : 'bg-[#3E6B48]'
-                          }`}
-                          style={{ width: `${channel.share}%` }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Top Pages */}
-              <div className="lg:col-span-6 p-5 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-4">
-                <div>
-                  <h3 className="font-serif text-base sm:text-lg font-bold text-[#264143]">
-                    Top Engaged Regulatory Articles
-                  </h3>
-                  <p className="text-xs text-[#264143]/70 mt-0.5">
-                    Pages with highest reading time and direct consultation requests:
-                  </p>
-                </div>
-
-                <div className="divide-y divide-[#E7E3DC]">
-                  {MOCK_ANALYTICS.topPages.map((page) => (
-                    <div key={page.path} className="py-2.5 flex items-center justify-between text-xs gap-3">
-                      <div className="font-mono text-[#264143] truncate font-medium">
-                        {page.path}
-                      </div>
-                      <div className="flex items-center space-x-2 shrink-0">
-                        <strong className="text-[#264143]">{page.views.toLocaleString()} views</strong>
-                        <span className="text-[11px] font-semibold text-[#3E6B48] bg-[#3E6B48]/10 px-1.5 py-0.5 rounded">
-                          {page.change}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-            </div>
-
-          </div>
-        )}
+        {activeTab === 'analytics' && <V15AnalyticsPanel />}
 
         {/* =========================================================
             TAB 2: LEADS CRM
