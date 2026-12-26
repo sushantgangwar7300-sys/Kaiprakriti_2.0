@@ -2,7 +2,7 @@ import { ZodError } from 'zod'
 import { settings, safeErrorCode } from '../lib/security.mjs'
 import { database } from '../lib/db.mjs'
 import { handleApi } from '../lib/api.mjs'
-import { processBatch, transport } from '../lib/jobs.mjs'
+import { deferOutboxWork, processBatch, transport } from '../lib/jobs.mjs'
 
 export default async function handler(req, context) {
   try {
@@ -18,12 +18,13 @@ export default async function handler(req, context) {
     // Cost-aware on-demand mail dispatch while DB is already awake for lead creation.
     // Fails closed in Deploy Previews (c.mailApproved === false).
     if (req.method === 'POST' && new URL(req.url).pathname.endsWith('/lead') && res.status === 200 && c.mailApproved) {
-      try {
+      // The response is already backed by committed lead + outbox rows. Netlify's
+      // waitUntil keeps fast dispatch running after returning the response; the
+      // scheduled worker still retries any pending/expired jobs if interrupted.
+      await deferOutboxWork(context, async () => {
         const mail = await transport(c)
-        await processBatch(db, 'mail', mail, { maxJobs: 4, rateLimitPerMin: 60, timeoutMs: 8000 })
-      } catch (workerErr) {
-        console.error('On-demand outbox dispatch deferred', safeErrorCode(workerErr))
-      }
+        await processBatch(db, 'mail', mail, { maxJobs: 4, rateLimitPerMin: 60, timeoutMs: 8000, timeBudgetMs: 20000 })
+      }, workerErr => console.error('On-demand outbox dispatch deferred', safeErrorCode(workerErr)))
     }
 
     return res

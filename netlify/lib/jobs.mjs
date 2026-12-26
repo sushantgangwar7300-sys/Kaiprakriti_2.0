@@ -22,6 +22,29 @@ export async function enqueueMailPair(q, leadId, now = Date.now()) {
   }
 }
 
+// All three lead jobs are inserted together inside the lead's database transaction.
+export async function enqueueLeadOutbox(q, leadId, now = Date.now()) {
+  await q(
+    `insert into outbox(id,kind,subject,recipient_slot,idempotency_key,state,attempts,due,locked_until,created)
+     values($1,'mail',$4,$5,$6,'pending',0,$10,0,$10),
+           ($2,'mail',$4,$7,$8,'pending',0,$10,0,$10),
+           ($3,'lead-created',$4,'',$9,'pending',0,$10,0,$10)
+     on conflict(idempotency_key) do nothing`,
+    [id(), id(), id(), leadId, RECIPIENT_SLOTS[0], `mail:${leadId}:${RECIPIENT_SLOTS[0]}`,
+      RECIPIENT_SLOTS[1], `mail:${leadId}:${RECIPIENT_SLOTS[1]}`, `lead-created:${leadId}`, now],
+  )
+}
+
+// On Netlify Functions v2, keep the durable outbox drain alive without delaying HTTP.
+// On older/local contexts, await the same task instead of dropping notifications.
+export async function deferOutboxWork(context, task, onError = () => {}) {
+  const pending = Promise.resolve().then(task).catch(err => { try { onError(err) } catch {} })
+  if (typeof context?.waitUntil === 'function') {
+    try { context.waitUntil(pending); return } catch { /* fallback to awaiting the same work */ }
+  }
+  await pending
+}
+
 export function createRateLimiter(maxPerMin = 60) {
   const hits = []
   return (now = Date.now()) => {
@@ -68,6 +91,7 @@ export async function run(db, kind, send, now = Date.now(), opts = {}) {
 
   let state = 'sent'
   let errCode = ''
+  let timeoutHandle
   try {
     await Promise.race([
       send({
@@ -77,11 +101,13 @@ export async function run(db, kind, send, now = Date.now(), opts = {}) {
         recipientSlot: job.recipient_slot,
         idempotencyKey: job.idempotency_key,
       }),
-      new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'MAIL_TIMEOUT' })), timeoutMs)),
+      new Promise((_, reject) => { timeoutHandle = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'MAIL_TIMEOUT' })), timeoutMs) }),
     ])
   } catch (err) {
     errCode = safeErrorCode(err)
     state = job.attempts >= maxAttempts ? 'dead' : 'pending'
+  } finally {
+    if (timeoutHandle) clearTimeout(timeoutHandle)
   }
 
   const nextDue = state === 'sent' ? now : now + Math.min(3600000, 30000 * 2 ** job.attempts)
@@ -106,7 +132,12 @@ export async function processBatch(db, kind, send, opts = {}) {
   const maxJobs = Math.max(1, Number(opts.maxJobs || 10))
   const allow = createRateLimiter(Number(opts.rateLimitPerMin || 60))
   let processed = 0
+  const started = Date.now()
+  const budget = Number(opts.timeBudgetMs || 0)
+  const perJob = Number(opts.timeoutMs || 10000)
   for (let i = 0; i < maxJobs; i++) {
+    // Avoid claiming a fresh lease when the function cannot finish its send.
+    if (budget > 0 && Date.now() - started + perJob > budget) break
     const res = await run(db, kind, send, Date.now(), { ...opts, allow })
     if (!res || res === 'rate_limited') break
     processed++

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { id, random, mac, same, digest, verify, seal, open, requireOk as ok } from './security.mjs'
 import { audit } from './db.mjs'
 import { normalizeJourney } from './lead-journey.mjs'
-import { enqueue, enqueueMailPair } from './jobs.mjs'
+import { enqueueLeadOutbox } from './jobs.mjs'
 import { academy, webhook } from './academy.mjs'
 import { disconnectGa4, handleGa4OAuthCallback, queryGa4Analytics, startGa4OAuth } from './ga4.mjs'
 
@@ -143,7 +143,8 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
   }
   const csrf = (t) => mac(k.session, 'csrf:' + t)
 
-  const [u] = valid
+  // Public lead/event writes require signed CSRF, but never read an operator role.
+  const [u] = valid && apiPath !== 'lead' && apiPath !== 'event'
     ? await q('select a.id,a.role from accounts a join sessions s on s.account=a.id where s.token=$1 and s.expires>$2 and a.enabled', [
         digest(token),
         now,
@@ -226,9 +227,9 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
     }
     const uid = id()
     const dedup = digest(a.request)
-    const res = await db.tx(async (sql) => {
-      const sealed = seal(
-                {
+    // Validate and seal outside the database transaction to shorten its critical section.
+    const sealed = seal(
+      {
           name: a.name, email: a.email, phone: a.phone, organisation: a.organisation, message: a.message,
           ...(a.profession ? { profession: a.profession } : {}),
           ...(() => {
@@ -237,15 +238,15 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
           })(),
         },
         uid,
-        k.fields[k.active],
-      )
+      k.fields[k.active],
+    )
+    const res = await db.tx(async (sql) => {
       const inserted = await sql(
         'insert into leads(id,created,category,topic,source,consent,kid,sealed,dedup) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(dedup) do nothing returning id',
         [uid, now, a.category, a.topic, a.source, a.source === '/contact' ? 'enquiry-v1' : 'updates-v1', k.active, sealed, dedup],
       )
       if (inserted.length) {
-        await enqueueMailPair(sql, uid, now)
-        await enqueue(sql, 'lead-created', uid, '', `lead-created:${uid}`, now)
+        await enqueueLeadOutbox(sql, uid, now)
         await audit(sql, 'visitor', 'consented', uid)
         return { saved: true, deduplicated: false, ref: uid.slice(0, 8) }
       }

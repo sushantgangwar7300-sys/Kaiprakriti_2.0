@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { V14_CONTACT_TOPICS } from '../../data/v14Content';
 import { submitV15Lead } from '../../services/v15Api';
 import { snapshotJourney } from '../../services/leadJourney';
+import { reportLeadConversion } from '../../services/leadConversion';
 import { GMAIL_COMPOSE_URL, V14Footer, V14NavBar, WHATSAPP_URL } from '../../components/v14/V14Layout';
 
 interface V14ContactPageProps {
@@ -29,6 +30,7 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
   const [organisation, setOrganisation] = useState('');
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
+  const [conversionConsent, setConversionConsent] = useState(false);
   const [website, setWebsite] = useState('');
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [submitting, setSubmitting] = useState(false);
@@ -108,6 +110,7 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
         request: requestId,
       });
 
+      reportLeadConversion(res, { category: kind, topic: 'general', source: '/contact' }, conversionConsent);
       setSubmitted({
         refId: res.ref || 'saved',
         kind,
@@ -122,6 +125,7 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
       setOrganisation('');
       setMessage('');
       setConsent(false);
+      setConversionConsent(false);
       setRequestId(crypto.randomUUID());
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Unable to save your enquiry.');
@@ -359,6 +363,16 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
                 }}
               />
               <span>I agree to be contacted by email about this enquiry.</span>
+            </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                name="conversionAnalytics"
+                checked={conversionConsent}
+                disabled={submitting}
+                onChange={(e) => setConversionConsent(e.target.checked)}
+              />
+              <span>Optional: if Analytics cookies are allowed, count this successfully saved enquiry in Google Analytics. No contact details or reference ID are sent.</span>
             </label>
             <button type="submit" className="pill" disabled={submitting}>
               {submitting ? 'Saving…' : 'Send enquiry ↗'}

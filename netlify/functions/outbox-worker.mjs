@@ -15,6 +15,7 @@ export default async function handler(_req, context) {
       maxJobs: 10,
       rateLimitPerMin: 60,
       timeoutMs: 10000,
+      timeBudgetMs: 24000,
     })
     console.log('Outbox sparse retry tick', JSON.stringify(result))
   } catch (err) {

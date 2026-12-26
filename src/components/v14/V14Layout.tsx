@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { V14_NAV_ITEMS } from '../../data/v14Content';
 import { JourneyConsent } from './JourneyConsent';
+import { AnalyticsCookieConsent } from './AnalyticsCookieConsent';
 
 const UPLOADED_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_k4gci8k4gci8k4gc_180c18ea.png';
 export const GMAIL_COMPOSE_URL =
@@ -137,6 +138,7 @@ export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) =>
         </div>
       )}
     </nav>
+    <AnalyticsCookieConsent />
     <JourneyConsent currentPath={currentPath} />
     </>
   );
@@ -238,6 +240,7 @@ export const V14Footer: React.FC<{
             <span>India</span>
           </div>
         </div>
+        <AnalyticsCookieConsent settings />
         <JourneyConsent currentPath={typeof window !== 'undefined' ? window.location.pathname : '/'} settings />
         <div className="baseline">
           <span>© Kai Prakriti</span>

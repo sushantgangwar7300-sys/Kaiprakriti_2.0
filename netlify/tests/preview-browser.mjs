@@ -144,6 +144,20 @@ try {
     }
 
     if (width === 390) {
+      // Cookie choices are optional; preview can never load the production tag.
+      await page.goto(`${origin}/contact`, {waitUntil:'networkidle'})
+      const cookieBanner=page.getByTestId('analytics-cookie-consent');
+      await cookieBanner.waitFor();
+      assert.equal(await page.locator('script[src*="googletagmanager.com/gtag/js"]').count(),0)
+      await cookieBanner.getByRole('button',{name:'Essential only',exact:true}).click();
+      await cookieBanner.waitFor({state:'hidden'});
+      const cookieSettings=page.getByTestId('analytics-cookie-settings');
+      await cookieSettings.getByText('Analytics cookies: Off').waitFor();
+      await cookieSettings.getByRole('button',{name:'Allow analytics cookies',exact:true}).click();
+      await cookieSettings.getByText('Analytics cookies: On').waitFor();
+      assert.equal(await page.locator('script[src*="googletagmanager.com/gtag/js"]').count(),0)
+      await cookieSettings.getByRole('button',{name:'Withdraw analytics consent',exact:true}).click();
+      await cookieSettings.getByText('Analytics cookies: Off').waitFor();
       // 1. Failure check: invalid / rejected submission must NOT show Thank You card
       await page.goto(`${origin}/contact`, { waitUntil: 'networkidle' })
       await page.locator('form.glass input[name=person]').fill('A') // too short (<2 chars) -> server 400

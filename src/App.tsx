@@ -23,6 +23,8 @@ import { V14ContactPage } from './pages/v14/V14ContactPage';
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { adminLogoutV15, checkAdminSessionV15, V15_OPERATOR_RECHECK } from './services/v15Api';
+import { trackPublicPage } from './services/ga4Pageview';
+import { ANALYTICS_CONSENT_CHANGED, ANALYTICS_CHOICE_KEY, resetConsentFromOtherTab } from './services/analyticsConsent';
 
 const LEGACY_HTML_ROUTES: Record<string, string> = {
   '/index.html': '/',
@@ -172,15 +174,14 @@ export default function App() {
     const title = getPageTitle(pathname);
     document.title = title;
 
-    if (pathname === '/admin' || pathname === '/admin-login') return;
-
-    if (typeof window !== 'undefined' && (window as unknown as { gtag?: (...args: unknown[]) => void }).gtag) {
-      (window as unknown as { gtag: (...args: unknown[]) => void }).gtag('event', 'page_view', {
-        page_path: `${pathname}${search}`,
-        page_title: title,
-      });
-    }
-  }, [pathname, search]);
+    const refreshAnalytics = () => trackPublicPage(pathname, title);
+    const onStorage = (event: StorageEvent) => { if (event.key === ANALYTICS_CHOICE_KEY || event.key === null) { resetConsentFromOtherTab(); refreshAnalytics(); } };
+    refreshAnalytics();
+    window.addEventListener(ANALYTICS_CONSENT_CHANGED, refreshAnalytics);
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('focus', refreshAnalytics);
+    return () => { window.removeEventListener(ANALYTICS_CONSENT_CHANGED, refreshAnalytics); window.removeEventListener('storage', onStorage); window.removeEventListener('focus', refreshAnalytics); };
+  }, [pathname]);
 
   const navigate = useCallback((target: string) => {
     if (!target) return;

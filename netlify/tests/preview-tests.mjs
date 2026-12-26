@@ -77,7 +77,10 @@ const adminDashSrc = fs.readFileSync(path.join(ROOT, 'src/pages/AdminDashboardPa
 assert(!adminDashSrc.includes('MOCK_ANALYTICS'), 'AdminDashboardPage must not use fabricated MOCK_ANALYTICS')
 assert(!adminDashSrc.includes('G-KP82910XZ'), 'AdminDashboardPage must not contain fake GA4 stream ID')
 const appSrc = fs.readFileSync(path.join(ROOT, 'src/App.tsx'), 'utf8')
-assert(appSrc.includes("pathname === '/admin' || pathname === '/admin-login'"), 'App.tsx must exclude /admin* from gtag tracking')
+const pageviewSrc = fs.readFileSync(path.join(ROOT, 'src/services/ga4Pageview.ts'), 'utf8')
+assert(appSrc.includes('trackPublicPage(pathname, title)'), 'App.tsx must use the guarded pageview service')
+assert(pageviewSrc.includes('!PATHS.has(pathname)'), 'Pageview service must permit only explicit public paths')
+assert(!pageviewSrc.includes("'/admin'") && !pageviewSrc.includes("'/admin-login'"), 'GA4 pageview allowlist must exclude admin routes')
 if (fs.existsSync(path.join(ROOT, 'dist'))) {
   scanFiles(path.join(ROOT, 'dist'))
 }

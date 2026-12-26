@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { submitV15Lead } from '../../services/v15Api';
 import { snapshotJourney } from '../../services/leadJourney';
+import { reportLeadConversion } from '../../services/leadConversion';
 import { WHATSAPP_URL } from './V14Layout';
 
 interface SubmittedInterest {
@@ -30,6 +31,7 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
   const [role, setRole] = useState('');
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
+  const [conversionConsent, setConversionConsent] = useState(false);
   const [website, setWebsite] = useState('');
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const [submitting, setSubmitting] = useState(false);
@@ -103,6 +105,7 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
         request: requestId,
       });
 
+      reportLeadConversion(res, { category: 'academy', topic, source }, conversionConsent);
       setSubmitted({
         refId: res.ref || 'saved',
         topicLabel,
@@ -119,6 +122,7 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
       setRole('');
       setMessage('');
       setConsent(false);
+      setConversionConsent(false);
       setRequestId(crypto.randomUUID());
     } catch (err) {
       setStatus(err instanceof Error ? err.message : 'Unable to save your interest request.');
@@ -334,6 +338,16 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
           }}
         />
         <span>I agree to receive email updates about the selected course.</span>
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          name="conversionAnalytics"
+          checked={conversionConsent}
+          disabled={submitting}
+          onChange={(e) => setConversionConsent(e.target.checked)}
+        />
+        <span>Optional: if Analytics cookies are allowed, count this successfully saved enquiry in Google Analytics. No contact details or reference ID are sent.</span>
       </label>
       <button type="submit" className="pill" disabled={submitting}>
         {submitting ? 'Saving…' : 'Register interest ↗'}
