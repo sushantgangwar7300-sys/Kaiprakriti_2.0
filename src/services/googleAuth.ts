@@ -21,7 +21,6 @@ export const SCOPES = [
 ];
 
 export const TARGET_NOTIFICATION_EMAILS = [
-  'sushantgangwar7300@gmail.com',
   'KaiPrakriti@gmail.com',
 ];
 export const TARGET_NOTIFICATION_EMAIL = TARGET_NOTIFICATION_EMAILS.join(', ');

@@ -49,6 +49,26 @@ if (savedKeys !== undefined) process.env.KAI_KEYS = savedKeys
 assert(fs.existsSync(path.join(ROOT, 'netlify/database/migrations/202612260001_v14_base.sql')))
 assert(fs.existsSync(path.join(ROOT, 'netlify/database/migrations/202612260002_v15_outbox.sql')))
 
+// Verify personal Gmail address is completely absent from source and built dist/ frontend bundle
+const forbiddenFragment = ['sushantgangwar', '7300'].join('')
+const scanFiles = (dir) => {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === '.git') continue
+    const full = path.join(dir, entry.name)
+    if (entry.isDirectory()) scanFiles(full)
+    else if (/\.(ts|tsx|js|mjs|css|html)$/i.test(entry.name)) {
+      const content = fs.readFileSync(full, 'utf8').toLowerCase()
+      assert(!content.includes(forbiddenFragment), `Forbidden personal email reference found in ${full}`)
+    }
+  }
+}
+scanFiles(path.join(ROOT, 'src'))
+scanFiles(path.join(ROOT, 'netlify'))
+assert(!fs.readFileSync(path.join(ROOT, 'server.ts'), 'utf8').toLowerCase().includes(forbiddenFragment))
+if (fs.existsSync(path.join(ROOT, 'dist'))) {
+  scanFiles(path.join(ROOT, 'dist'))
+}
+
 // 2. Verify netlify.toml deep-link rewrites cover all 18 public routes without catch-all /* or broken /api/v1/* rewrite
 const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8')
 assert(!toml.includes('from = "/*"'), 'Must not use wildcard /* -> /index.html that swallows API 404s')
@@ -236,6 +256,7 @@ try {
   // Admin + Razorpay/course extensibility + key rotation + backup/restore
   const pass = random()
   for (const login of ['admin', 'student']) await createAccount(db, login, pass, login)
+  await call('login', { login: 'admin', password: random() }, 401)
   await call('login', { login: 'admin', password: pass })
   const listRes = await call('list', { category: '', topic: '', stage: '', offset: 0 })
   assert.equal(Number(listRes.total), 2)

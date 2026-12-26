@@ -115,7 +115,7 @@ export function saveLead(leadData: Omit<Lead, 'id' | 'createdAt'>): Lead {
     });
   } catch (_) {}
 
-  // 3. Trigger Gmail lead alert to sushantgangwar7300@gmail.com
+  // 3. Trigger Gmail lead alert to configured notification address
   try {
     import('../services/googleAuth').then(({ dispatchLeadEmailViaGmail }) => {
       dispatchLeadEmailViaGmail({

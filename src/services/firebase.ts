@@ -40,7 +40,7 @@ export const DEV_TEST_REFERENCE_LEAD: Lead = {
   id: 'dev-ref-001',
   name: 'Dev Test Reference',
   company: 'Kai Prakriti Advisory Labs',
-  email: 'sushantgangwar7300@gmail.com',
+  email: 'dev-ref@kaiprakriti.invalid',
   phone: '+91 7300513512',
   companyType: 'listed_top_1000',
   serviceId: 'ghg-accounting',

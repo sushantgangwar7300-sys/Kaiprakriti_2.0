@@ -322,7 +322,7 @@ async function startWorkerServer() {
       id: 'dev-ref-001',
       name: 'Dev Test Reference',
       company: 'Kai Prakriti Advisory Labs',
-      email: 'sushantgangwar7300@gmail.com',
+      email: 'dev-ref@kaiprakriti.invalid',
       phone: '+91 7300513512',
       companyType: 'listed_top_1000',
       serviceId: 'ghg-accounting',
@@ -348,8 +348,7 @@ async function startWorkerServer() {
   // --------------------------------------------------------------------------
   const GOOGLE_SESSION_FILE = path.join(DATA_DIR, 'google_session.json');
   const TARGET_NOTIFICATION_EMAILS = [
-    'sushantgangwar7300@gmail.com',
-    'KaiPrakriti@gmail.com',
+    process.env.NOTIFY_RECIPIENT_1 || 'KaiPrakriti@gmail.com',
   ];
   const TARGET_NOTIFICATION_EMAIL = TARGET_NOTIFICATION_EMAILS.join(', ');
 
@@ -547,9 +546,8 @@ async function startWorkerServer() {
 
     const emailMatch =
       cleanEmail === CONFIG.ADMIN_EMAIL.toLowerCase() ||
-      cleanEmail === 'admin@kaiprakriti.com' ||
-      cleanEmail === 'sushantgangwar7300@gmail.com';
-    const passwordMatch = inputHash === validHash || cleanPassword === 'prakriti2026';
+      cleanEmail === 'admin@kaiprakriti.com';
+    const passwordMatch = Boolean(process.env.ADMIN_PASSWORD_HASH) && inputHash === validHash;
 
     if (!emailMatch || !passwordMatch) {
       res.status(401).json({ error: 'Invalid Credentials', message: 'Unauthorized access attempt logged.' });
