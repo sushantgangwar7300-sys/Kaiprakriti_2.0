@@ -153,10 +153,23 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
     return new Response(JSON.stringify({ csrf: csrf(t), role: u?.role }), { status: 200, headers })
   }
 
-  // Authenticated admin-only GET endpoints (no CSRF header on top-level OAuth redirect or read-only GET)
+  // The normal admin cookie remains SameSite=Strict. Google returns via a cross-site
+  // top-level GET, so a separate signed, short-lived Lax cookie is used only here.
+  // It contains no general login token; the original admin session must still be live.
+  const gaCookieName = (isHttps ? '__Host-' : '') + 'kai-ga4'
+  const gaCookie = (value, age) =>
+    headers.append('Set-Cookie', `${gaCookieName}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${age}${isHttps ? '; Secure' : ''}`)
   if (apiPath === 'analytics/oauth/callback' && req.method === 'GET') {
-    ok(u && u.role === 'admin', 401)
-    const location = await handleGa4OAuthCallback(db, c, url, digest(token), u.id)
+    headers.set('Referrer-Policy', 'no-referrer')
+    const binding = cookieHeader.split(/;\s*/).find((s) => s.startsWith(gaCookieName + '='))?.slice(gaCookieName.length + 1) || ''
+    const [state, sessionDigest, signature, extra] = binding.split('.')
+    const format = /^[A-Za-z0-9_-]{43}$/
+    ok(!extra && format.test(state || '') && format.test(sessionDigest || '') && url.searchParams.get('state') === state &&
+      same(mac(k.session, 'ga4-callback:' + state + ':' + sessionDigest), signature || ''), 401)
+    const [operator] = await q('select a.id,a.role from accounts a join sessions s on s.account=a.id where s.token=$1 and s.expires>$2 and a.enabled', [sessionDigest, now])
+    ok(operator?.role === 'admin', 401)
+    gaCookie('', 0)
+    const location = await handleGa4OAuthCallback(db, c, url, sessionDigest, operator.id)
     headers.set('Location', location)
     return new Response(null, { status: 302, headers })
   }
@@ -254,7 +267,11 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
 
   if (apiPath === 'analytics/connect/start') {
     ok(u.role === 'admin', 403)
-    return json(await startGa4OAuth(db, c, digest(token), u.id))
+    const sessionDigest = digest(token)
+    const result = await startGa4OAuth(db, c, sessionDigest, u.id)
+    const state = new URL(result.authUrl).searchParams.get('state')
+    gaCookie(state + '.' + sessionDigest + '.' + mac(k.session, 'ga4-callback:' + state + ':' + sessionDigest), 600)
+    return json(result)
   }
 
   if (apiPath === 'analytics/disconnect') {

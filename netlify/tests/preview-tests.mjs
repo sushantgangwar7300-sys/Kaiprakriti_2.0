@@ -375,6 +375,35 @@ try {
     )
   }
 
+  // Real browser cross-site callback sends only the short-lived Lax binding,
+  // not the normal Strict __Host-kai login cookie.
+  const oaOrigin = 'https://kaiprakriti.com'
+  const oaStart = await handleApi(db, gaCfg, new Request(oaOrigin + '/api/v1/analytics/connect/start', {
+    method: 'POST', headers: { cookie: cookie.replace(/^kai=/, '__Host-kai='), origin: oaOrigin,
+      'x-csrf': csrf, 'content-type': 'application/json' }, body: '{}',
+  }))
+  assert.equal(oaStart.status, 200)
+  const oaSetCookie = oaStart.headers.get('set-cookie')
+  assert(oaSetCookie.startsWith('__Host-kai-ga4='))
+  assert(oaSetCookie.includes('HttpOnly; SameSite=Lax; Path=/; Max-Age=600; Secure'))
+  const oaBinding = oaSetCookie.split(';')[0]
+  const oaState = new URL((await oaStart.json()).authUrl).searchParams.get('state')
+  const oaCallback = oaOrigin + '/api/v1/analytics/oauth/callback?code=mock-code&state=' + oaState
+  await assert.rejects(() => handleApi(db, gaCfg, new Request(oaCallback)), { status: 401 })
+  await assert.rejects(() => handleApi(db, gaCfg, new Request(oaCallback, { headers: { cookie: oaBinding + 'tampered' } })), { status: 401 })
+  const originalFetch = globalThis.fetch
+  try {
+    globalThis.fetch = mockFetch
+    const oaResult = await handleApi(db, gaCfg, new Request(oaCallback, { headers: { cookie: oaBinding } }))
+    assert.equal(oaResult.status, 302)
+    assert.equal(oaResult.headers.get('location'), '/admin?ga4=connected')
+    assert(oaResult.headers.get('set-cookie').includes('Max-Age=0'))
+    const replayResult = await handleApi(db, gaCfg, new Request(oaCallback, { headers: { cookie: oaBinding } }))
+    assert.equal(replayResult.headers.get('location'), '/admin?ga4=invalid_state')
+    await assert.rejects(() => handleApi(db, gaCfg, new Request(oaOrigin + '/api/v1/analytics?range=7d', { headers: { cookie: oaBinding } })), { status: 401 })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
   const cbOk = await handleGa4OAuthCallback(
     db,
     gaCfg,
