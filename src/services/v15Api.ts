@@ -1,0 +1,153 @@
+export interface V15LeadPayload {
+  name: string;
+  email: string;
+  phone?: string;
+  organisation: string;
+  message: string;
+  category: 'advisory' | 'general' | 'academy';
+  source: string;
+  topic: 'cbam' | 'brsr' | 'ghg' | 'esg' | 'general';
+  consent: true;
+  website: string;
+  request: string;
+}
+
+export interface V15LeadResponse {
+  saved: boolean;
+  deduplicated?: boolean;
+  ref?: string;
+}
+
+export interface V15AdminLeadRow {
+  id: string;
+  created: number | string;
+  category: string;
+  topic: string;
+  source: string;
+  stage: 'new' | 'contacted' | 'qualified' | 'closed';
+}
+
+export interface V15AdminJobSummary {
+  kind: string;
+  recipient_slot: string;
+  state: string;
+  n: number | string;
+}
+
+export interface V15AdminListResponse {
+  total: number | string;
+  rows: V15AdminLeadRow[];
+  jobs: V15AdminJobSummary[];
+}
+
+export interface V15AdminLeadDetail {
+  name: string;
+  email: string;
+  phone?: string;
+  organisation?: string;
+  message?: string;
+}
+
+let cachedCsrf: string | null = null;
+
+async function getSession(forceRefresh = false): Promise<{ csrf: string; role?: string }> {
+  if (cachedCsrf && !forceRefresh) return { csrf: cachedCsrf };
+  const r = await fetch('/api/v1/session', {
+    method: 'GET',
+    credentials: 'same-origin',
+  });
+  if (!r.ok) {
+    throw new Error('Unable to establish a secure session. Please refresh and try again.');
+  }
+  const data = (await r.json()) as { csrf?: string; role?: string };
+  if (!data.csrf) {
+    throw new Error('Security token unavailable. Please refresh and try again.');
+  }
+  cachedCsrf = data.csrf;
+  return { csrf: data.csrf, role: data.role };
+}
+
+async function postV15<T>(path: string, body: unknown): Promise<T> {
+  let { csrf } = await getSession(false);
+  let r = await fetch(`/api/v1/${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-CSRF': csrf,
+    },
+    body: JSON.stringify(body),
+  });
+
+  if (r.status === 403) {
+    ({ csrf } = await getSession(true));
+    r = await fetch(`/api/v1/${path}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF': csrf,
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  if (r.status === 429) {
+    throw new Error('Too many attempts. Please wait a few minutes before trying again.');
+  }
+  if (r.status === 401 || r.status === 403) {
+    throw new Error('Authentication required. Please sign in with an operator account.');
+  }
+  if (!r.ok) {
+    throw new Error('Request failed. Please check your input and try again.');
+  }
+  return (await r.json()) as T;
+}
+
+export async function submitV15Lead(payload: V15LeadPayload): Promise<V15LeadResponse> {
+  const result = await postV15<V15LeadResponse>('lead', payload);
+  if (!result.saved) {
+    throw new Error('Submission was not confirmed. Please try again.');
+  }
+  return result;
+}
+
+export async function adminLoginV15(login: string, password: string): Promise<{ role?: string }> {
+  const res = await postV15<{ csrf?: string; role?: string }>('login', { login, password });
+  if (res.csrf) cachedCsrf = res.csrf;
+  return { role: res.role };
+}
+
+export async function adminLogoutV15(): Promise<void> {
+  try {
+    await postV15('logout', {});
+  } finally {
+    cachedCsrf = null;
+  }
+}
+
+export async function fetchV15Leads(
+  filters: { category?: string; stage?: string; topic?: string; offset?: number } = {},
+): Promise<V15AdminListResponse> {
+  return postV15<V15AdminListResponse>('list', {
+    category: filters.category || '',
+    stage: filters.stage || '',
+    topic: filters.topic || '',
+    offset: filters.offset || 0,
+  });
+}
+
+export async function fetchV15LeadDetail(id: string): Promise<V15AdminLeadDetail> {
+  return postV15<V15AdminLeadDetail>('detail', { id });
+}
+
+export async function followV15Lead(
+  id: string,
+  stage: 'new' | 'contacted' | 'qualified' | 'closed',
+): Promise<void> {
+  await postV15('follow', { id, stage });
+}
+
+export async function deleteV15Lead(id: string): Promise<void> {
+  await postV15('delete', { id });
+}

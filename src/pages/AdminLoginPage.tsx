@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { PageId } from '../types';
 import { KaiPrakritiEmblem } from '../components/KaiPrakritiEmblem';
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
-import { Lock, Mail, ArrowRight, Eye, EyeOff, KeyRound } from 'lucide-react';
+import { adminLoginV15 } from '../services/v15Api';
+import { Lock, User, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 interface AdminLoginPageProps {
   theme?: string;
@@ -15,7 +16,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
   onLoginSuccess,
   onNavigate,
 }) => {
-  const [email, setEmail] = useState('');
+  const [login, setLogin] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -23,8 +24,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!email || !password) {
-      setError('Please provide both administrator email and password.');
+    const cleanLogin = login.trim().toLowerCase();
+    if (!/^[a-z0-9_-]{3,48}$/.test(cleanLogin)) {
+      setError('Enter a valid operator handle (3–48 lowercase letters, digits, _ or -).');
+      return;
+    }
+    if (password.length < 15 || password.length > 128) {
+      setError('Password must be 15–128 characters.');
       return;
     }
 
@@ -32,57 +38,19 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
     setError('');
 
     try {
-      const res = await fetch('/api/v1/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password }),
-      });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data.token) {
-          localStorage.setItem('kai_prakriti_admin_jwt', data.token);
-        }
-        onLoginSuccess();
-        return;
-      } else {
-        const data = await res.json().catch(() => null);
-        if (data?.message) {
-          setError(data.message);
-          setLoading(false);
-          return;
-        }
-      }
-    } catch (_) {
-      // In offline preview mode or network disconnect, check standard executive credentials
-      const cleanEmail = email.trim().toLowerCase();
-      const valid =
-        (cleanEmail === 'kaiprakriti@gmail.com' ||
-          cleanEmail === 'admin@kaiprakriti.com' ||
-          cleanEmail === 'sushantgangwar7300@gmail.com') &&
-        password === 'prakriti2026';
-      if (valid) {
-        localStorage.setItem('kai_prakriti_admin_jwt', 'offline_admin_session_token');
-        onLoginSuccess();
-        return;
-      }
+      await adminLoginV15(cleanLogin, password);
+      setPassword('');
+      onLoginSuccess();
+    } catch (err) {
+      setPassword('');
+      setError(err instanceof Error ? err.message : 'Sign-in failed. Check your credentials.');
+      setLoading(false);
     }
-
-    setLoading(false);
-    setError('Invalid executive credentials. Please check your email and password.');
-  };
-
-  const handleDemoFill = () => {
-    setEmail('sushantgangwar7300@gmail.com');
-    setPassword('prakriti2026');
-    setError('');
   };
 
   return (
     <div className="min-h-[75vh] flex items-center justify-center py-10 sm:py-16 px-3.5 sm:px-6 bg-[#FAF8F5]">
       <div className="w-full max-w-md p-5 sm:p-10 rounded-2xl sm:rounded-3xl border border-[#E7E3DC] bg-white shadow-sm space-y-5 sm:space-y-6">
-        
-        {/* Header Branding - Borderless larger emblem */}
         <div className="text-center space-y-3">
           <div className="flex justify-center">
             <KaiPrakritiEmblem size={56} theme="relax" circularBorder={true} />
@@ -92,46 +60,32 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               Executive Admin Portal
             </h1>
             <p className="text-xs text-[#264143]/70 mt-1">
-              Lead generation CRM, Services Catalogue & Blog Manager
+              Encrypted PostgreSQL Leads, Firebase CRM &amp; Outbox Monitor
             </p>
           </div>
         </div>
 
-        {/* Demo Fast-Fill Pill */}
-        <div className="p-3 rounded-2xl bg-[#3E6B48]/10 border border-[#3E6B48]/20 flex flex-col xs:flex-row xs:items-center justify-between gap-1.5 text-xs">
-          <div className="flex items-center gap-1.5 text-[#3E6B48] font-medium">
-            <KeyRound className="w-3.5 h-3.5 shrink-0" />
-            <span>Authorized: Sushant Gangwar</span>
-          </div>
-          <button
-            type="button"
-            onClick={handleDemoFill}
-            className="text-[11px] font-semibold text-[#D96846] hover:underline self-end xs:self-auto"
-          >
-            Auto-fill credentials
-          </button>
-        </div>
-
         {error && (
-          <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs text-center font-medium">
+          <div role="alert" className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs text-center font-medium">
             {error}
           </div>
         )}
 
-        {/* Login Form */}
         <form onSubmit={handleLogin} className="space-y-4 text-xs">
           <div className="space-y-1.5">
-            <label className="font-semibold text-[#264143]">
-              Administrator Email
+            <label htmlFor="v15-admin-login" className="font-semibold text-[#264143]">
+              Operator Handle
             </label>
             <div className="relative">
-              <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <User className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
-                type="email"
+                id="v15-admin-login"
+                type="text"
                 required
-                placeholder="kaiprakriti@gmail.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="username"
+                placeholder="operator-handle"
+                value={login}
+                onChange={(e) => setLogin(e.target.value)}
                 className="w-full pl-10 pr-3.5 py-2.5 bg-[#FAF8F5] border border-[#E7E3DC] rounded-xl text-[#264143] placeholder-slate-400 focus:outline-none focus:border-[#D96846] focus:bg-white transition-colors"
               />
             </div>
@@ -139,7 +93,7 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <label className="font-semibold text-[#264143]">
+              <label htmlFor="v15-admin-password" className="font-semibold text-[#264143]">
                 Password
               </label>
               <button
@@ -154,9 +108,13 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             <div className="relative">
               <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
               <input
+                id="v15-admin-password"
                 type={showPassword ? 'text' : 'password'}
                 required
-                placeholder="••••••••••••"
+                autoComplete="current-password"
+                minLength={15}
+                maxLength={128}
+                placeholder="•••••••••••••••"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="w-full pl-10 pr-3.5 py-2.5 bg-[#FAF8F5] border border-[#E7E3DC] rounded-xl text-[#264143] placeholder-slate-400 focus:outline-none focus:border-[#D96846] focus:bg-white transition-colors"
@@ -166,9 +124,10 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
 
           <button
             type="submit"
-            className="w-full py-3 rounded-xl text-xs font-semibold transition-all bg-[#D96846] hover:bg-[#C45737] text-white shadow-xs flex items-center justify-center gap-2"
+            disabled={loading}
+            className="w-full py-3 rounded-xl text-xs font-semibold transition-all bg-[#D96846] hover:bg-[#C45737] text-white shadow-xs flex items-center justify-center gap-2 disabled:opacity-60"
           >
-            <span>Enter Management Portal</span>
+            <span>{loading ? 'Signing in…' : 'Enter Management Portal'}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
@@ -180,7 +139,6 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
           </span>
         </div>
 
-        {/* Google Workspace Account Link / Sign-In */}
         <div className="space-y-2">
           <GoogleSignInButton
             onClick={async () => {
@@ -188,26 +146,22 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
               setLoading(true);
               try {
                 const { linkGoogleAccount } = await import('../services/googleAuth');
-                const result = await linkGoogleAccount();
-                localStorage.setItem('kai_prakriti_admin_jwt', 'google_authenticated_session');
+                await linkGoogleAccount();
                 localStorage.setItem('kai_prakriti_admin_auth', 'true');
                 onLoginSuccess();
               } catch (err: any) {
                 let msg = err.message || 'Google Sign-in failed. Please try again.';
                 if (msg.includes('internal-error')) {
-                  msg = 'Google authorization popup was blocked by browser security. Please allow popups for accounts.google.com or use direct email credentials.';
+                  msg = 'Google authorization popup was blocked by browser security. Please allow popups or sign in with your operator handle.';
                 }
                 setError(msg);
                 setLoading(false);
               }
             }}
             isLoading={loading}
-            label="Sign in with Google (sushantgangwar7300@gmail.com)"
+            label="Sign in with Google Workspace"
             className="w-full"
           />
-          <p className="text-[11px] text-center text-[#264143]/60 leading-tight">
-            Links your Google Account to receive instant email notifications for all incoming leads.
-          </p>
         </div>
 
         <div className="pt-2 text-center">
@@ -219,7 +173,6 @@ export const AdminLoginPage: React.FC<AdminLoginPageProps> = ({
             ← Back to public website
           </button>
         </div>
-
       </div>
     </div>
   );

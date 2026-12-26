@@ -4,6 +4,7 @@ import { getStoredLeads, updateLeadStatus, deleteLead, saveLead, fetchServerLead
 import { INITIAL_BLOG_POSTS } from '../data/blogData';
 import { getStoredServices, saveService, updateService, deleteService } from '../data/servicesStore';
 import { KaiPrakritiEmblem } from '../components/KaiPrakritiEmblem';
+import { V15PostgresLeadsPanel } from '../components/V15PostgresLeadsPanel';
 import {
   BarChart3,
   Users,
@@ -984,6 +985,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         {activeTab === 'leads' && (
           <div className="space-y-6 animate-in fade-in duration-200">
             
+            {/* PostgreSQL Encrypted Leads (V15) */}
+            <V15PostgresLeadsPanel />
+
             {/* Live Database Sync & Status Banner */}
             <div className="p-4 sm:p-5 rounded-3xl border border-[#3E6B48]/25 bg-gradient-to-r from-[#3E6B48]/10 via-[#FAF8F5] to-white shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div className="flex items-center space-x-3.5">

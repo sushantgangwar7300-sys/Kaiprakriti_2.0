@@ -1,11 +1,19 @@
-import React, { useEffect, useState } from 'react';
-import { V14_ADVISORY_SERVICES, V14_CONTACT_TOPICS } from '../../data/v14Content';
-import { saveLead } from '../../data/leadStore';
-import { GMAIL_COMPOSE_URL, V14Footer, V14NavBar } from '../../components/v14/V14Layout';
+import React, { useEffect, useRef, useState } from 'react';
+import { V14_CONTACT_TOPICS } from '../../data/v14Content';
+import { submitV15Lead } from '../../services/v15Api';
+import { GMAIL_COMPOSE_URL, V14Footer, V14NavBar, WHATSAPP_URL } from '../../components/v14/V14Layout';
 
 interface V14ContactPageProps {
   queryString: string;
   onNavigate: (path: string) => void;
+}
+
+interface SubmittedEnquiry {
+  refId: string;
+  kind: string;
+  name: string;
+  email: string;
+  organisation: string;
 }
 
 export const V14ContactPage: React.FC<V14ContactPageProps> = ({
@@ -18,7 +26,18 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
   const [organisation, setOrganisation] = useState('');
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
+  const [website, setWebsite] = useState('');
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState('');
+  const [submitted, setSubmitted] = useState<SubmittedEnquiry | null>(null);
+  const thanksRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (submitted) {
+      thanksRef.current?.focus();
+    }
+  }, [submitted]);
 
   useEffect(() => {
     const params = new URLSearchParams(queryString);
@@ -39,8 +58,14 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
     }
   }, [queryString]);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  const resetRequest = () => {
+    setRequestId(crypto.randomUUID());
+    setStatus('');
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     if (!person.trim()) {
       setStatus('Please enter your full name.');
       return;
@@ -58,35 +83,43 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
       return;
     }
 
-    const params = new URLSearchParams(queryString);
-    const qService = params.get('service');
-    const serviceIdx = qService !== null && /^\d$/.test(qService) ? Number(qService) : -1;
-    const matchedService =
-      kind === 'advisory' && serviceIdx >= 0 && V14_ADVISORY_SERVICES[serviceIdx]
-        ? V14_ADVISORY_SERVICES[serviceIdx].slug
-        : kind;
+    setSubmitting(true);
+    setStatus('');
+    try {
+      const cleanName = person.trim();
+      const cleanEmail = email.trim();
+      const cleanOrg = organisation.trim();
+      const res = await submitV15Lead({
+        name: cleanName,
+        email: cleanEmail,
+        organisation: cleanOrg,
+        message: message.trim(),
+        category: kind,
+        source: '/contact',
+        topic: 'general',
+        consent: true,
+        website,
+        request: requestId,
+      });
 
-    const lead = saveLead({
-      name: person.trim(),
-      company: organisation.trim() || 'Not specified',
-      email: email.trim(),
-      phone: '+91 Not Provided',
-      companyType: kind,
-      serviceId: matchedService,
-      status: 'new',
-      message: message.trim(),
-      notes: ['Submitted via V14 contact form with email contact consent'],
-      source: 'Contact Page Enquiry Form',
-    });
-
-    setStatus(
-      `Enquiry received (Ref: #${lead.id.slice(-6)}). We have saved your request and notified KaiPrakriti@gmail.com.`
-    );
-    setPerson('');
-    setEmail('');
-    setOrganisation('');
-    setMessage('');
-    setConsent(false);
+      setSubmitted({
+        refId: res.ref || 'saved',
+        kind,
+        name: cleanName,
+        email: cleanEmail,
+        organisation: cleanOrg,
+      });
+      setPerson('');
+      setEmail('');
+      setOrganisation('');
+      setMessage('');
+      setConsent(false);
+      setRequestId(crypto.randomUUID());
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Unable to save your enquiry.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -134,9 +167,87 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
             <p style={{ marginTop: 18 }}>India · For direct enquiries</p>
           </div>
 
+          {submitted ? (
+            <div
+              ref={thanksRef}
+              className="glass interest-thanks"
+              role="status"
+              aria-live="polite"
+              tabIndex={-1}
+            >
+              <div className="thanks-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  width="28"
+                  height="28"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12.5l4.5 4.5L19 7.5" />
+                </svg>
+              </div>
+              <h2>Thank you, {submitted.name.split(/\s+/)[0] || submitted.name}.</h2>
+              <p>
+                Your enquiry has been encrypted, saved, and queued for notification delivery.
+              </p>
+              <dl className="thanks-summary">
+                <div className="thanks-row">
+                  <dt>Reference ID</dt>
+                  <dd className="tabular">#{submitted.refId}</dd>
+                </div>
+                <div className="thanks-row">
+                  <dt>Enquiry type</dt>
+                  <dd>{submitted.kind}</dd>
+                </div>
+                <div className="thanks-row">
+                  <dt>Full name</dt>
+                  <dd>{submitted.name}</dd>
+                </div>
+                <div className="thanks-row">
+                  <dt>Email</dt>
+                  <dd>{submitted.email}</dd>
+                </div>
+                {submitted.organisation && (
+                  <div className="thanks-row">
+                    <dt>Organisation</dt>
+                    <dd>{submitted.organisation}</dd>
+                  </div>
+                )}
+              </dl>
+              <div className="thanks-actions">
+                <button
+                  type="button"
+                  className="pill"
+                  onClick={() => {
+                    setSubmitted(null);
+                    resetRequest();
+                  }}
+                >
+                  Submit another enquiry
+                </button>
+                <div className="thanks-secondary">
+                  <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
+                    WhatsApp +91 7300513512 ↗
+                  </a>
+                </div>
+              </div>
+            </div>
+          ) : (
           <form className="glass" onSubmit={handleSubmit}>
             <h2>Contact form</h2>
             <strong>Direct enquiry submission connected to Kai Prakriti.</strong>
+            <input
+              type="text"
+              name="website"
+              hidden
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
             <label>
               Enquiry type
               <select
@@ -219,11 +330,16 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
               />
               <span>I agree to be contacted by email about this enquiry.</span>
             </label>
-            <button type="submit" className="pill">
-              Send enquiry ↗
+            <button type="submit" className="pill" disabled={submitting}>
+              {submitting ? 'Saving…' : 'Send enquiry ↗'}
             </button>
-            <output role="status">{status}</output>
+            {status && (
+              <output role="alert">
+                {status}
+              </output>
+            )}
           </form>
+          )}
         </div>
 
         <section className="paper no-img">

@@ -1,0 +1,263 @@
+import { z } from 'zod'
+import { id, random, mac, same, digest, verify, seal, open, requireOk as ok } from './security.mjs'
+import { audit } from './db.mjs'
+import { enqueue, enqueueMailPair } from './jobs.mjs'
+import { academy, webhook } from './academy.mjs'
+
+const stage = z.enum(['new', 'contacted', 'qualified', 'closed'])
+
+export const PUBLIC_SOURCES = [
+  '/',
+  '/advisory',
+  '/advisory/cbam',
+  '/advisory/brsr',
+  '/advisory/ghg-accounting',
+  '/advisory/carbon-projects',
+  '/advisory/esg-training',
+  '/advisory/esg',
+  '/academy',
+  '/academy/cbam',
+  '/insights',
+  '/insights/cbam-buyer-request',
+  '/insights/scope-3-purchases-freight',
+  '/insights/workforce-reporting',
+  '/insights/brsr-evidence',
+  '/news',
+  '/faqs',
+  '/contact',
+]
+
+const leadSchema = z.strictObject({
+  name: z.string().trim().min(2).max(90),
+  email: z.email().max(180),
+  phone: z.string().trim().max(40).optional().default(''),
+  organisation: z.string().trim().max(125),
+  message: z.string().trim().max(800),
+  category: z.enum(['advisory', 'general', 'academy']),
+  source: z.enum(PUBLIC_SOURCES),
+  topic: z.enum(['cbam', 'brsr', 'ghg', 'esg', 'general']),
+  consent: z.literal(true),
+  website: z.literal(''),
+  request: z.uuid(),
+})
+
+const ACADEMY_KNOWN = new Set([
+  'catalog',
+  'draft',
+  'review',
+  'publish',
+  'courses',
+  'reserve',
+  'checkout',
+  'simulate',
+  'lessons',
+  'progress',
+])
+
+export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
+  const k = c.keys
+  const now = Date.now()
+  const q = db.q
+  const headers = new Headers({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'private, no-store',
+    'X-Robots-Tag': 'noindex, nofollow',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+  })
+
+  const url = new URL(req.url)
+  const rawPath = url.pathname
+  const prefix = '/api/v1/'
+  const fnPrefix = '/.netlify/functions/api/'
+  let apiPath = ''
+  if (rawPath.startsWith(prefix)) apiPath = rawPath.slice(prefix.length)
+  else if (rawPath.startsWith(fnPrefix)) apiPath = rawPath.slice(fnPrefix.length)
+  else ok(false, 404)
+
+  if (
+    !['session', 'webhook', 'login', 'logout', 'lead', 'event', 'list', 'detail', 'follow', 'delete'].includes(apiPath) &&
+    !ACADEMY_KNOWN.has(apiPath)
+  ) {
+    ok(false, 404)
+  }
+
+  const limit = async (key, n) => {
+    const bucket = mac(k.session, key + ':' + Math.floor(now / 600000))
+    const [r] = await q(
+      'insert into throttle values($1,1,$2) on conflict(bucket) do update set hits=throttle.hits+1 returning hits',
+      [bucket, now + 600000],
+    )
+    ok(r.hits <= n, 429)
+  }
+
+  await limit('api' + clientIp, 600)
+
+  let raw = ''
+  if (req.method === 'POST') {
+    const buf = await req.arrayBuffer()
+    ok(buf.byteLength <= 65536, 413)
+    raw = new TextDecoder().decode(buf)
+  }
+
+  if (apiPath === 'webhook') {
+    ok(!c.prod && req.method === 'POST', 403)
+    const data = await webhook(db, k.hook, raw, req.headers.get('x-signature'))
+    return new Response(JSON.stringify(data), { status: 200, headers })
+  }
+
+  const isHttps = c.prod || url.protocol === 'https:'
+  const cookieName = (isHttps ? '__Host-' : '') + 'kai'
+  const cookieHeader = req.headers.get('cookie') || ''
+  const value =
+    cookieHeader
+      .split('; ')
+      .find((s) => s.startsWith(cookieName + '='))
+      ?.slice(cookieName.length + 1) || ''
+  const [token, sig] = value.split('.')
+  const valid = Boolean(token && same(mac(k.session, token), sig || ''))
+  const issue = (t, age) => {
+    headers.append(
+      'Set-Cookie',
+      `${cookieName}=${t}.${mac(k.session, t)}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${age}${isHttps ? '; Secure' : ''}`,
+    )
+  }
+  const csrf = (t) => mac(k.session, 'csrf:' + t)
+
+  const [u] = valid
+    ? await q('select a.id,a.role from accounts a join sessions s on s.account=a.id where s.token=$1 and s.expires>$2 and a.enabled', [
+        digest(token),
+        now,
+      ])
+    : []
+
+  if (apiPath === 'session' && req.method === 'GET') {
+    const t = valid ? token : random()
+    if (!valid) issue(t, 3600)
+    return new Response(JSON.stringify({ csrf: csrf(t), role: u?.role }), { status: 200, headers })
+  }
+
+  const reqOrigin = req.headers.get('origin') || ''
+  const allowedOrigin = c.origins.includes(reqOrigin) || reqOrigin === url.origin
+  ok(req.method === 'POST' && allowedOrigin && valid && same(csrf(token), req.headers.get('x-csrf') || ''), 403)
+  ok((req.headers.get('content-type') || '').split(';')[0].trim() === 'application/json', 415)
+
+  const b = JSON.parse(raw)
+  ok(b && typeof b === 'object' && !Array.isArray(b))
+
+  const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers })
+
+  if (apiPath === 'login') {
+    await limit('login' + clientIp, 8)
+    const a = z.strictObject({ login: z.string().regex(/^[a-z0-9_-]{3,48}$/), password: z.string().min(15).max(128) }).parse(b)
+    await limit('account' + a.login, 8)
+    const [r] = await q('select * from accounts where login=$1 and enabled', [a.login])
+    ok(await verify(a.password, r?.passhash), 401)
+    const t = random()
+    await db.tx(async (sql) => {
+      await sql('delete from sessions where token=$1', [digest(token)])
+      await sql('insert into sessions values($1,$2,$3)', [digest(t), r.id, now + 1800000])
+      await audit(sql, r.id, 'login', r.id)
+    })
+    issue(t, 1800)
+    return json({ csrf: csrf(t), role: r.role })
+  }
+
+  if (apiPath === 'lead') {
+    await limit('lead' + clientIp, 15)
+    const a = leadSchema.parse(b)
+    if (a.source === '/contact') {
+      ok(a.message.length > 0)
+    } else {
+      ok(a.category === 'academy' && a.topic !== 'general')
+      ok(a.organisation.length > 0 || a.phone.length > 0)
+    }
+    const uid = id()
+    const dedup = digest(a.request)
+    const res = await db.tx(async (sql) => {
+      const sealed = seal(
+        { name: a.name, email: a.email, phone: a.phone, organisation: a.organisation, message: a.message },
+        uid,
+        k.fields[k.active],
+      )
+      const inserted = await sql(
+        'insert into leads(id,created,category,topic,source,consent,kid,sealed,dedup) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(dedup) do nothing returning id',
+        [uid, now, a.category, a.topic, a.source, a.source === '/contact' ? 'enquiry-v1' : 'updates-v1', k.active, sealed, dedup],
+      )
+      if (inserted.length) {
+        await enqueueMailPair(sql, uid, now)
+        await enqueue(sql, 'lead-created', uid, '', `lead-created:${uid}`, now)
+        await audit(sql, 'visitor', 'consented', uid)
+        return { saved: true, deduplicated: false, ref: uid.slice(0, 8) }
+      }
+      const [existing] = await sql('select id from leads where dedup=$1', [dedup])
+      return { saved: true, deduplicated: true, ref: existing ? existing.id.slice(0, 8) : uid.slice(0, 8) }
+    })
+    return json(res)
+  }
+
+  if (apiPath === 'event') {
+    const a = z.strictObject({ event: z.enum(['interest', 'contact']), consent: z.literal(true) }).parse(b)
+    await q(
+      'insert into events(day,event) values($1,$2) on conflict(day,event) do update set total=events.total+1',
+      [new Date().toISOString().slice(0, 10), a.event],
+    )
+    return json({})
+  }
+
+  if (!['logout', 'list', 'detail', 'follow', 'delete'].includes(apiPath) && !ACADEMY_KNOWN.has(apiPath)) {
+    ok(false, 404)
+  }
+
+  ok(u, 401)
+  if (apiPath === 'logout') {
+    await q('delete from sessions where token=$1', [digest(token)])
+    issue('', 0)
+    return json({})
+  }
+
+  if (['list', 'detail', 'follow', 'delete'].includes(apiPath)) {
+    ok(['admin', 'adviser'].includes(u.role), 403)
+    if (apiPath === 'list') {
+      const f = z
+        .strictObject({
+          category: z.enum(['', 'general', 'academy', 'advisory']),
+          stage: stage.or(z.literal('')),
+          topic: z.enum(['', 'general', 'cbam', 'ghg', 'brsr', 'esg']),
+          offset: z.int().nonnegative(),
+        })
+        .parse(b)
+      return json({
+        total: (await q('select count(*) as n from leads'))[0].n,
+        rows: await q(
+          "select id,created,category,topic,source,stage from leads where ($1='' or category=$1) and ($2='' or stage=$2) and ($3='' or topic=$3) order by created desc,id limit 50 offset $4",
+          [f.category, f.stage, f.topic, f.offset],
+        ),
+        jobs:
+          u.role === 'admin'
+            ? await q('select kind,recipient_slot,state,count(*) as n from outbox group by kind,recipient_slot,state order by kind,recipient_slot,state')
+            : [],
+        events: await q('select * from events order by day desc limit 30'),
+      })
+    }
+    const uid = z.uuid().parse(b.id)
+    const result = await db.tx(async (sql) => {
+      const [l] = await sql('select * from leads where id=$1 for update', [uid])
+      ok(l, 404)
+      await audit(sql, u.id, apiPath, uid)
+      if (apiPath === 'detail') return open(l.sealed, l.id, k.fields[l.kid])
+      if (apiPath === 'delete') {
+        ok(u.role === 'admin', 403)
+        await sql('delete from mail_dispatches where subject=$1', [uid])
+        await sql('delete from outbox where subject=$1', [uid])
+        await sql('delete from leads where id=$1', [uid])
+      } else {
+        await sql('update leads set stage=$1 where id=$2', [stage.parse(b.stage), uid])
+      }
+      return {}
+    })
+    return json(result)
+  }
+
+  return json(await academy(db, c, u, apiPath, b))
+}

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { saveLead } from '../../data/leadStore';
+import React, { useEffect, useRef, useState } from 'react';
+import { submitV15Lead } from '../../services/v15Api';
 import { WHATSAPP_URL } from './V14Layout';
 
 interface SubmittedInterest {
@@ -19,23 +19,37 @@ const TOPIC_LABELS: Record<string, string> = {
   esg: 'ESG · Future interest',
 };
 
-const BOTH_EMAILS = 'sushantgangwar7300@gmail.com,KaiPrakriti@gmail.com';
-
 export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
   sourceLabel = 'Academy Course Interest Form',
 }) => {
-  const [topic, setTopic] = useState('cbam');
+  const [topic, setTopic] = useState<'cbam' | 'ghg' | 'brsr' | 'esg'>('cbam');
   const [learner, setLearner] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState('');
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
+  const [website, setWebsite] = useState('');
+  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState('');
   const [submitted, setSubmitted] = useState<SubmittedInterest | null>(null);
+  const thanksRef = useRef<HTMLDivElement>(null);
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  useEffect(() => {
+    if (submitted) {
+      thanksRef.current?.focus();
+    }
+  }, [submitted]);
+
+  const resetRequest = () => {
+    setRequestId(crypto.randomUUID());
+    setStatus('');
+  };
+
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     if (!learner.trim()) {
       setStatus('Please enter your full name.');
       return;
@@ -65,63 +79,62 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
     const cleanRole = role.trim();
     const cleanMessage = message.trim();
 
-    const formattedMessage = cleanMessage
-      ? `Course interest registered for: ${topicLabel}. Role: ${cleanRole}. Message: ${cleanMessage}`
-      : `Course interest registered for: ${topicLabel}. Role: ${cleanRole}.`;
+    const currentPath =
+      typeof window !== 'undefined' ? window.location.pathname.replace(/\/+$/, '') || '/' : '/';
+    const source = ['/', '/academy', '/academy/cbam'].includes(currentPath) ? currentPath : '/';
 
-    const lead = saveLead({
-      name: cleanName,
-      company: cleanRole,
-      email: cleanEmail,
-      phone: cleanPhone,
-      companyType: 'academy',
-      serviceId: `academy-${topic}`,
-      status: 'new',
-      message: formattedMessage,
-      notes: ['Course interest update consent confirmed'],
-      source: sourceLabel,
-    });
-
-    setSubmitted({
-      refId: lead.id.slice(-6),
-      topicLabel,
-      name: cleanName,
-      email: cleanEmail,
-      phone: cleanPhone,
-      role: cleanRole,
-      message: cleanMessage,
-    });
-
-    setLearner('');
-    setEmail('');
-    setPhone('');
-    setRole('');
-    setMessage('');
-    setConsent(false);
+    setSubmitting(true);
     setStatus('');
+    try {
+      const res = await submitV15Lead({
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        organisation: cleanRole,
+        message: cleanMessage,
+        category: 'academy',
+        source,
+        topic,
+        consent: true,
+        website,
+        request: requestId,
+      });
+
+      setSubmitted({
+        refId: res.ref || 'saved',
+        topicLabel,
+        name: cleanName,
+        email: cleanEmail,
+        phone: cleanPhone,
+        role: cleanRole,
+        message: cleanMessage,
+      });
+
+      setLearner('');
+      setEmail('');
+      setPhone('');
+      setRole('');
+      setMessage('');
+      setConsent(false);
+      setRequestId(crypto.randomUUID());
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Unable to save your interest request.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
     const firstName = submitted.name.split(/\s+/)[0] || submitted.name;
-    const mailSubject = `Course Interest (${submitted.topicLabel}) - ${submitted.name} [Ref #${submitted.refId}]`;
-    const mailBodyLines = [
-      `Hello Kai Prakriti team,`,
-      '',
-      `I have registered my interest on the website.`,
-      `Reference ID: #${submitted.refId}`,
-      `Course topic: ${submitted.topicLabel}`,
-      `Full name: ${submitted.name}`,
-      `Email: ${submitted.email}`,
-      `Phone: ${submitted.phone}`,
-      `Professional role: ${submitted.role}`,
-      ...(submitted.message ? [`Message: ${submitted.message}`] : []),
-    ];
-    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
-      BOTH_EMAILS
-    )}&su=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBodyLines.join('\n'))}`;
 
     return (
-      <div className="interest interest-thanks" role="status" aria-live="polite">
+      <div
+        ref={thanksRef}
+        className="interest interest-thanks"
+        role="status"
+        aria-live="polite"
+        tabIndex={-1}
+      >
         <div className="thanks-icon" aria-hidden="true">
           <svg
             viewBox="0 0 24 24"
@@ -139,10 +152,8 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
 
         <h2>Thank you, {firstName}.</h2>
         <p>
-          Your course interest has been recorded and queued for delivery to{' '}
-          <strong>sushantgangwar7300@gmail.com</strong> and{' '}
-          <strong>KaiPrakriti@gmail.com</strong>. Submitting this form does not enrol you or charge
-          any fee.
+          Your course interest has been encrypted, saved, and queued for notification delivery.
+          Submitting this form does not enrol you or charge any fee.
         </p>
 
         <dl className="thanks-summary">
@@ -182,14 +193,14 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
           <button
             type="button"
             className="pill"
-            onClick={() => setSubmitted(null)}
+            onClick={() => {
+              setSubmitted(null);
+              resetRequest();
+            }}
           >
             Register another interest
           </button>
           <div className="thanks-secondary">
-            <a href={gmailUrl} target="_blank" rel="noopener noreferrer">
-              Send copy via Gmail ↗
-            </a>
             <a href={WHATSAPP_URL} target="_blank" rel="noopener noreferrer">
               WhatsApp +91 7300513512 ↗
             </a>
@@ -206,6 +217,15 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
         Register for email updates when cohorts and enrolment open. Submitting this form does not
         enrol you or take payment.
       </p>
+      <input
+        type="text"
+        name="website"
+        hidden
+        tabIndex={-1}
+        autoComplete="off"
+        value={website}
+        onChange={(e) => setWebsite(e.target.value)}
+      />
       <label>
         Course topic
         <select
@@ -213,8 +233,8 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
           name="topic"
           value={topic}
           onChange={(e) => {
-            setTopic(e.target.value);
-            setStatus('');
+            setTopic(e.target.value as 'cbam' | 'ghg' | 'brsr' | 'esg');
+            resetRequest();
           }}
         >
           <option value="cbam">CBAM · In development</option>
@@ -312,10 +332,14 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
         />
         <span>I agree to receive email updates about the selected course.</span>
       </label>
-      <button type="submit" className="pill">
-        Register interest ↗
+      <button type="submit" className="pill" disabled={submitting}>
+        {submitting ? 'Saving…' : 'Register interest ↗'}
       </button>
-      <output role="status">{status}</output>
+      {status && (
+        <output role="alert">
+          {status}
+        </output>
+      )}
     </form>
   );
 };
