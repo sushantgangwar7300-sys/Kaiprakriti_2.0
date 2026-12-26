@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { submitV15Lead } from '../../services/v15Api';
+import { snapshotJourney } from '../../services/leadJourney';
 import { WHATSAPP_URL } from './V14Layout';
 
 interface SubmittedInterest {
@@ -91,6 +92,8 @@ export const V14CourseInterestForm: React.FC<{ sourceLabel?: string }> = ({
         email: cleanEmail,
         phone: cleanPhone,
         organisation: cleanRole,
+        profession: cleanRole,
+        journey: snapshotJourney(source),
         message: cleanMessage,
         category: 'academy',
         source,

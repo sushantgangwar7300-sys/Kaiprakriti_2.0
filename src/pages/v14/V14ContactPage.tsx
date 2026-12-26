@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { V14_CONTACT_TOPICS } from '../../data/v14Content';
 import { submitV15Lead } from '../../services/v15Api';
+import { snapshotJourney } from '../../services/leadJourney';
 import { GMAIL_COMPOSE_URL, V14Footer, V14NavBar, WHATSAPP_URL } from '../../components/v14/V14Layout';
 
 interface V14ContactPageProps {
@@ -23,6 +24,8 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
   const [kind, setKind] = useState<'general' | 'advisory' | 'academy'>('general');
   const [person, setPerson] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [profession, setProfession] = useState('');
   const [organisation, setOrganisation] = useState('');
   const [message, setMessage] = useState('');
   const [consent, setConsent] = useState(false);
@@ -93,6 +96,9 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
         name: cleanName,
         email: cleanEmail,
         organisation: cleanOrg,
+        phone: phone.trim(),
+        profession: profession.trim(),
+        journey: snapshotJourney('/contact'),
         message: message.trim(),
         category: kind,
         source: '/contact',
@@ -111,6 +117,8 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
       });
       setPerson('');
       setEmail('');
+      setPhone('');
+      setProfession('');
       setOrganisation('');
       setMessage('');
       setConsent(false);
@@ -291,6 +299,28 @@ export const V14ContactPage: React.FC<V14ContactPageProps> = ({
                   setEmail(e.target.value);
                   setStatus('');
                 }}
+              />
+            </label>
+            <label>
+              Phone number (optional)
+              <input
+                name="phone"
+                type="tel"
+                maxLength={40}
+                autoComplete="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+              />
+            </label>
+            <label>
+              Profession or job role (optional)
+              <input
+                name="profession"
+                type="text"
+                maxLength={125}
+                autoComplete="organization-title"
+                value={profession}
+                onChange={(e) => setProfession(e.target.value)}
               />
             </label>
             <label>

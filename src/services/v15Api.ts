@@ -1,7 +1,22 @@
+export interface V15LeadJourney {
+  version: 1;
+  device: 'mobile' | 'desktop' | 'unknown';
+  country?: string;
+  referrerKind: 'direct_or_unknown' | 'internal' | 'external';
+  referrerHost?: string;
+  landingPath: string;
+  startedAt: number;
+  durationMs: number;
+  pages: { path: string; at: number }[];
+  actions?: { kind: 'contact_cta' | 'academy_cta' | 'form_submit'; path: string; target: string; at: number }[];
+}
+
+export type V15LeadJourneyInput = Omit<V15LeadJourney, 'country'> & { consent: true };
 export interface V15LeadPayload {
   name: string;
   email: string;
   phone?: string;
+  profession?: string;
   organisation: string;
   message: string;
   category: 'advisory' | 'general' | 'academy';
@@ -10,6 +25,7 @@ export interface V15LeadPayload {
   consent: true;
   website: string;
   request: string;
+  journey?: V15LeadJourneyInput;
 }
 
 export interface V15LeadResponse {
@@ -36,16 +52,24 @@ export interface V15AdminJobSummary {
 
 export interface V15AdminListResponse {
   total: number | string;
+  filteredTotal?: number | string;
+  summary?: {
+    breakdown: { dimension: string; label: string; n: number | string }[];
+    daily: { day: number | string; n: number | string }[];
+  };
   rows: V15AdminLeadRow[];
   jobs: V15AdminJobSummary[];
+  details?: Record<string, V15AdminLeadDetail>;
 }
 
 export interface V15AdminLeadDetail {
   name: string;
   email: string;
   phone?: string;
+  profession?: string;
   organisation?: string;
   message?: string;
+  journey?: V15LeadJourney;
 }
 
 let cachedCsrf: string | null = null;
@@ -127,13 +151,14 @@ export async function adminLogoutV15(): Promise<void> {
 }
 
 export async function fetchV15Leads(
-  filters: { category?: string; stage?: string; topic?: string; offset?: number } = {},
+  filters: { category?: string; stage?: string; topic?: string; offset?: number; reveal?: boolean } = {},
 ): Promise<V15AdminListResponse> {
   return postV15<V15AdminListResponse>('list', {
     category: filters.category || '',
     stage: filters.stage || '',
     topic: filters.topic || '',
     offset: filters.offset || 0,
+    reveal: Boolean(filters.reveal),
   });
 }
 

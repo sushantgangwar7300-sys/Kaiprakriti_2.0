@@ -254,7 +254,59 @@ function numMetric(row, idx) {
   return Number(row?.metricValues?.[idx]?.value || 0)
 }
 
-function parseRealtime(totalsRaw, countriesRaw) {
+function validChartReport(raw) {
+  return Boolean(raw && (Array.isArray(raw.rows) || raw.rowCount === 0 || Array.isArray(raw.dimensionHeaders)))
+}
+
+function reportRows(raw) {
+  return Array.isArray(raw?.rows) ? raw.rows : []
+}
+
+// Minutes are buckets 29 minutes ago through the current, partial minute.
+// Users in separate minutes are NOT additive (one visitor may appear in several).
+function parseMinutes(raw) {
+  if (!validChartReport(raw)) return null
+  const values = new Map()
+  for (const row of reportRows(raw)) {
+    const label = row?.dimensionValues?.[0]?.value
+    if (typeof label !== 'string' || !/^\d{1,2}$/.test(label) || Number(label) > 29) return null
+    const minute = Number(label)
+    values.set(minute, { minutesAgo: minute, activeUsers: numMetric(row, 0), screenPageViews: numMetric(row, 1) })
+  }
+  return Array.from({ length: 30 }, (_, i) => {
+    const minutesAgo = 29 - i
+    return values.get(minutesAgo) || { minutesAgo, activeUsers: 0, screenPageViews: 0 }
+  })
+}
+
+// The API returns dates in the property's timezone, not the server/browser timezone.
+function parseDaily(raw, days, now) {
+  if (!validChartReport(raw)) return null
+  const values = new Map()
+  for (const row of reportRows(raw)) {
+    const label = row?.dimensionValues?.[0]?.value
+    if (typeof label !== 'string' || !/^\d{8}$/.test(label)) return null
+    const date = label.slice(0, 4) + '-' + label.slice(4, 6) + '-' + label.slice(6)
+    values.set(date, { date, totalUsers: numMetric(row, 0), sessions: numMetric(row, 1), screenPageViews: numMetric(row, 2) })
+  }
+  const timeZone = typeof raw.metadata?.timeZone === 'string' ? raw.metadata.timeZone : null
+  if (timeZone && raw.metadata?.subjectToThresholding !== true && raw.metadata?.dataLossFromOtherRow !== true) {
+    try {
+      const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date(now)).map(p => [p.type, p.value]))
+      const today = Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day))
+      const points = Array.from({ length: days }, (_, i) => {
+        const date = new Date(today - (days - i - 1) * 86400000).toISOString().slice(0, 10)
+        return values.get(date) || { date, totalUsers: 0, sessions: 0, screenPageViews: 0 }
+      })
+      return { timeZone, completeCalendar: true, points }
+    } catch {
+      // Preserve genuine returned dates even if timezone metadata is unavailable.
+    }
+  }
+  return { timeZone, completeCalendar: false, points: [...values.values()].sort((a, b) => a.date.localeCompare(b.date)) }
+}
+
+function parseRealtime(totalsRaw, countriesRaw, minutesRaw, now) {
   // Totals come from an undimensioned runRealtimeReport call (never summed across country rows)
   const tRow = Array.isArray(totalsRaw?.rows) ? totalsRaw.rows[0] : null
   const activeUsers = numMetric(tRow, 0)
@@ -264,10 +316,10 @@ function parseRealtime(totalsRaw, countriesRaw) {
     activeUsers: numMetric(r, 0),
     screenPageViews: numMetric(r, 1),
   }))
-  return { activeUsers, screenPageViews, countries }
+  return { activeUsers, screenPageViews, countries, minutes: parseMinutes(minutesRaw), fetchedAt: new Date(now).toISOString() }
 }
 
-function parseAggregate(summaryRaw, pathsRaw, channelsRaw) {
+function parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, days, now) {
   const sRow = Array.isArray(summaryRaw?.rows) ? summaryRaw.rows[0] : null
   const totalUsers = numMetric(sRow, 0)
   const sessions = numMetric(sRow, 1)
@@ -296,6 +348,8 @@ function parseAggregate(summaryRaw, pathsRaw, channelsRaw) {
     engagementRate,
     topPaths,
     channels,
+    daily: parseDaily(dailyRaw, days, now),
+    fetchedAt: new Date(now).toISOString(),
   }
 }
 
@@ -314,7 +368,8 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
 
   const fetchImpl = opts.fetchImpl || globalThis.fetch
   const now = Number(opts.now || Date.now())
-  const startDate = range === '30d' ? '30daysAgo' : '7daysAgo'
+  const days = range === '30d' ? 30 : 7
+  const startDate = (days - 1) + 'daysAgo'
   const dateLabel = range === '30d' ? 'Last 30 days (including today)' : 'Last 7 days (including today)'
 
   try {
@@ -363,8 +418,19 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
               token,
               fetchImpl,
             ),
-          ]).then(([totalsRaw, countriesRaw]) => {
-            realtime = parseRealtime(totalsRaw, countriesRaw)
+            postGa(
+              cfg.propertyId,
+              'runRealtimeReport',
+              {
+                dimensions: [{ name: 'minutesAgo' }],
+                metrics: [{ name: 'activeUsers' }, { name: 'screenPageViews' }],
+                minuteRanges: [{ startMinutesAgo: 29, endMinutesAgo: 0 }],
+              },
+              token,
+              fetchImpl,
+            ).catch(() => null),
+          ]).then(([totalsRaw, countriesRaw, minutesRaw]) => {
+            realtime = parseRealtime(totalsRaw, countriesRaw, minutesRaw, now)
             realtimeCache = { propertyId: cfg.propertyId, data: realtime, expiresAt: now + REALTIME_TTL_MS }
           }),
         )
@@ -415,8 +481,22 @@ export async function queryGa4Analytics(db, c, range = '7d', opts = {}) {
               token,
               fetchImpl,
             ),
-          ]).then(([summaryRaw, pathsRaw, channelsRaw]) => {
-            aggregate = parseAggregate(summaryRaw, pathsRaw, channelsRaw)
+            postGa(
+              cfg.propertyId,
+              'runReport',
+              {
+                dateRanges: [{ startDate, endDate: 'today' }],
+                dimensions: [{ name: 'date' }],
+                metrics: [{ name: 'totalUsers' }, { name: 'sessions' }, { name: 'screenPageViews' }],
+                orderBys: [{ dimension: { dimensionName: 'date' } }],
+                keepEmptyRows: true,
+                limit: 30,
+              },
+              token,
+              fetchImpl,
+            ).catch(() => null),
+          ]).then(([summaryRaw, pathsRaw, channelsRaw, dailyRaw]) => {
+            aggregate = parseAggregate(summaryRaw, pathsRaw, channelsRaw, dailyRaw, days, now)
             aggregateCache.set(aggKey, { data: aggregate, expiresAt: now + AGGREGATE_TTL_MS })
           }),
         )

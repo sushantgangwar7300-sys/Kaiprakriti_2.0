@@ -339,6 +339,9 @@ try {
     }
     const body = JSON.parse(init.body)
     if (u.includes(':runRealtimeReport')) {
+      if (body.dimensions?.[0]?.name === 'minutesAgo') {
+        return new Response(JSON.stringify({ rows: [{ dimensionValues: [{ value: '02' }], metricValues: [{ value: '3' }, { value: '5' }] }] }), { status: 200 })
+      }
       if (!body.dimensions) {
         return new Response(
           JSON.stringify({ rows: [{ metricValues: [{ value: '9' }, { value: '25' }] }] }),
@@ -354,6 +357,10 @@ try {
         }),
         { status: 200 },
       )
+    }
+    if (body.dimensions?.[0]?.name === 'date') {
+      assert(['6daysAgo','29daysAgo'].includes(body.dateRanges[0].startDate))
+      return new Response(JSON.stringify({ metadata: { timeZone: 'UTC' }, rows: [{ dimensionValues: [{ value: '20231114' }], metricValues: [{ value: '4' }, { value: '5' }, { value: '8' }] }] }), { status: 200 })
     }
     if (body.dimensions?.[0]?.name === 'pagePath') {
       return new Response(
@@ -438,11 +445,15 @@ try {
   assert.equal(okGa.payload.realtime.activeUsers, 9, 'Must use undimensioned realtime total, not sum of countries')
   assert.equal(okGa.payload.aggregate.totalUsers, 50)
   assert.equal(okGa.payload.aggregate.avgEngagementSeconds, 60)
+  assert.equal(okGa.payload.realtime.minutes.length, 30)
+  assert.equal(okGa.payload.realtime.minutes.find(x => x.minutesAgo === 2).screenPageViews, 5)
+  assert.equal(okGa.payload.aggregate.daily.points.length, 7)
+  assert.equal(okGa.payload.aggregate.daily.points.find(x => x.date === '2023-11-14').screenPageViews, 8)
   const callsAfterFirst = gaCalls
   await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 + 30_000 })
   assert.equal(gaCalls, callsAfterFirst)
   await queryGa4Analytics(db, gaCfg, '7d', { fetchImpl: mockFetch, now: t0 + 90_000 })
-  assert.equal(gaCalls, callsAfterFirst + 2)
+  assert.equal(gaCalls, callsAfterFirst + 3)
 
   clearGa4Cache()
   const emptyFetch = async (u) =>
@@ -467,6 +478,17 @@ try {
   assert.equal((await queryGa4Analytics(db, gaCfg, '7d')).payload.status, 'disconnected')
   const listRes = await call('list', { category: '', topic: '', stage: '', offset: 0 })
   assert.equal(Number(listRes.total), 2)
+  assert.equal(Number(listRes.filteredTotal), 2)
+  assert.equal(listRes.details, undefined)
+  assert.equal(listRes.summary.breakdown.filter(x => x.dimension === 'stage').reduce((n,x) => n + Number(x.n), 0), 2)
+  assert(!JSON.stringify(listRes).includes(contact.email), 'ordinary list does not reveal contact data')
+  const revealed = await call('list', { category: '', topic: '', stage: '', offset: 0, reveal: true })
+  assert.equal(revealed.details[leads[0].id].email, contact.email)
+  assert(!('sealed' in revealed.rows[0]) && !('kid' in revealed.rows[0]), 'ciphertext and key IDs not exposed')
+  const filtered = await call('list', { category: 'academy', topic: '', stage: '', offset: 0 })
+  assert.equal(Number(filtered.filteredTotal), 1)
+  assert.equal(Number(filtered.total), 2)
+  assert.equal(filtered.rows.length, 1)
   assert.equal((await call('detail', { id: leads[0].id })).email, contact.email)
 
   const draftCourse = { id: 'cbam-v15', title: 'CBAM Course', modules: [{ title: 'Mod 1', lessons: [{ id: 'l1', title: 'Lesson 1', file: 'l1.pdf' }] }] }

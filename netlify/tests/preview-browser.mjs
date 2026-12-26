@@ -188,6 +188,16 @@ try {
       await page.getByText('Firebase Firestore Lead Pipeline').waitFor({ timeout: 8000 })
       await page.getByText('Decrypt enquiry').first().click()
       await page.getByText(/learner@example\.invalid/).waitFor({ timeout: 5000 })
+      await page.getByText('Enquiries by day (UTC)').waitFor()
+      await page.getByRole('button', {name:'Show contact details on this page'}).click()
+      await page.getByRole('button', {name:'Hide contact details'}).waitFor()
+      await page.getByText(/learner@example\.invalid/).waitFor({timeout:5000})
+      await page.getByRole('button', {name:'Hide contact details'}).click()
+      await page.getByText(/learner@example\.invalid/).waitFor({state:'hidden'})
+      await page.getByRole('combobox', {name:'Filter lead category'}).selectOption('academy')
+      await page.getByText(/1 matching enquiries/).waitFor()
+      await page.getByRole('combobox', {name:'Filter lead category'}).selectOption('')
+      await page.getByText(/2 matching enquiries/).waitFor()
 
       // 5. Verify V15 Notification Status Banner (disabled -> configured -> unavailable) & absence of misleading legacy banner
       const banner = page.getByTestId('v15-notification-banner')

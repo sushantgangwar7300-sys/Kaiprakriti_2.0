@@ -1,9 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   disconnectGa4V15,
   fetchV15Analytics,
   startGa4ConnectV15,
-  V15AnalyticsResponse,
+
 } from '../services/v15Api';
 import {
   Activity,
@@ -16,6 +16,8 @@ import {
   TrendingUp,
   Users,
 } from 'lucide-react';
+
+import { V15Ga4Visuals, Ga4RankBar, type VisualAnalyticsResponse } from './V15Ga4Visuals';
 
 const GA4_NOTICE_MESSAGES: Record<string, string> = {
   connected: 'Google Analytics 4 (Property 554638120) connected with read-only access.',
@@ -30,12 +32,14 @@ const GA4_NOTICE_MESSAGES: Record<string, string> = {
 
 export const V15AnalyticsPanel: React.FC = () => {
   const [range, setRange] = useState<'7d' | '30d'>('7d');
-  const [data, setData] = useState<V15AnalyticsResponse | null>(null);
+  const [data, setData] = useState<VisualAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyAction, setBusyAction] = useState(false);
   const [authError, setAuthError] = useState('');
   const [fetchError, setFetchError] = useState('');
   const [oauthNotice, setOauthNotice] = useState('');
+  const requestVersion = useRef(0);
+  const loadingRange = useRef<'7d' | '30d' | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -51,13 +55,17 @@ export const V15AnalyticsPanel: React.FC = () => {
   }, []);
 
   const load = useCallback(async (selectedRange: '7d' | '30d') => {
+    if (loadingRange.current === selectedRange) return;
+    const version = ++requestVersion.current;
+    loadingRange.current = selectedRange;
     setLoading(true);
     setAuthError('');
     setFetchError('');
     try {
-      const res = await fetchV15Analytics(selectedRange);
-      setData(res);
+      const res: VisualAnalyticsResponse = await fetchV15Analytics(selectedRange);
+      if (version === requestVersion.current) setData(res);
     } catch (err: any) {
+      if (version !== requestVersion.current) return;
       if (err?.code === 'UNAUTHORIZED') {
         setAuthError(err.message);
       } else {
@@ -65,13 +73,27 @@ export const V15AnalyticsPanel: React.FC = () => {
       }
       setData(null);
     } finally {
-      setLoading(false);
+      if (version === requestVersion.current) {
+        loadingRange.current = null;
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     void load(range);
   }, [load, range]);
+
+  // Automatic polling only while the dashboard is visible and connected.
+  // Cached aggregate data is fetched from Google at most once every ten minutes per server instance.
+  useEffect(() => {
+    if (data?.status !== 'ok' || busyAction) return;
+    const tick = () => {
+      if (document.visibilityState === 'visible') void load(range);
+    };
+    const timer = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(timer);
+  }, [data?.status, busyAction, load, range]);
 
   const handleConnect = async () => {
     setBusyAction(true);
@@ -88,6 +110,9 @@ export const V15AnalyticsPanel: React.FC = () => {
   const handleDisconnect = async () => {
     setBusyAction(true);
     setFetchError('');
+    ++requestVersion.current;
+    loadingRange.current = null;
+    setLoading(false);
     try {
       await disconnectGa4V15();
       setOauthNotice('Google Analytics 4 disconnected.');
@@ -107,6 +132,17 @@ export const V15AnalyticsPanel: React.FC = () => {
 
   return (
     <div data-testid="v15-analytics-panel" className="space-y-6 animate-in fade-in duration-200">
+      <div className="relative overflow-hidden rounded-3xl bg-[#264143] text-white p-5 sm:p-8" aria-label="Website analytics overview">
+        <div aria-hidden="true" className="absolute -top-28 -right-20 w-96 h-96 rounded-full bg-[#3E6B48] opacity-45 blur-3xl pointer-events-none" />
+        <div className="relative flex flex-wrap justify-between items-end gap-4">
+          <div>
+            <p className="text-xs uppercase tracking-widest font-semibold text-[#C3D6BD]">Kai Prakriti | Analytics</p>
+            <h2 className="font-serif text-2xl sm:text-4xl font-bold mt-2">Website performance</h2>
+            <p className="text-sm text-white/80 mt-2 max-w-xl">Live activity and traffic trends from your connected Google Analytics property.</p>
+          </div>
+          {data?.status === 'ok' && <span className="rounded-full bg-white/10 border border-white/20 px-3 py-2 text-xs flex items-center gap-2"><span className="h-2 w-2 bg-[#BCE6A1] rounded-full" /> Read-only connection active</span>}
+        </div>
+      </div>
       {/* Header & Controls */}
       <div className="p-4 sm:p-5 rounded-3xl border border-[#E7E3DC] bg-white shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -121,8 +157,15 @@ export const V15AnalyticsPanel: React.FC = () => {
           </div>
           <p className="text-xs text-[#264143]/70">
             {data?.dateLabel || (range === '30d' ? 'Last 30 days' : 'Last 7 days')}
-            {data?.refreshedAt ? ` • Refreshed ${new Date(data.refreshedAt).toLocaleString()}` : ''}
+            {loading ? ' (updating...)' : ''}
           </p>
+          {data?.status === 'ok' && (
+            <p className="text-[11px] text-[#657675] leading-relaxed">
+              {data.realtime?.fetchedAt && 'Realtime fetched ' + new Date(data.realtime.fetchedAt).toLocaleTimeString()}
+              {data.aggregate?.fetchedAt && ' | Daily report fetched ' + new Date(data.aggregate.fetchedAt).toLocaleTimeString()}
+              {' | Visible dashboard refreshes every minute; historical data is cached for 10 minutes.'}
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -130,6 +173,7 @@ export const V15AnalyticsPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setRange('7d')}
+              aria-pressed={range === '7d'}
               className={`px-3 py-1.5 rounded-lg font-semibold ${
                 range === '7d' ? 'bg-[#264143] text-white' : 'text-[#264143]/75 hover:text-[#264143]'
               }`}
@@ -139,6 +183,7 @@ export const V15AnalyticsPanel: React.FC = () => {
             <button
               type="button"
               onClick={() => setRange('30d')}
+              aria-pressed={range === '30d'}
               className={`px-3 py-1.5 rounded-lg font-semibold ${
                 range === '30d' ? 'bg-[#264143] text-white' : 'text-[#264143]/75 hover:text-[#264143]'
               }`}
@@ -310,6 +355,8 @@ export const V15AnalyticsPanel: React.FC = () => {
             </div>
           </div>
 
+          <V15Ga4Visuals data={data} />
+
           {/* Channels, Top Paths & Realtime Countries */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             <div className="p-5 rounded-3xl border border-[#E7E3DC] bg-white shadow-2xs space-y-3">
@@ -319,11 +366,14 @@ export const V15AnalyticsPanel: React.FC = () => {
               ) : (
                 <div className="divide-y divide-[#E7E3DC] text-xs">
                   {data.aggregate.channels.map((c) => (
-                    <div key={c.channel} className="py-2 flex items-center justify-between gap-2">
+                    <div key={c.channel} className="py-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-[#264143]">{c.channel}</span>
                       <span className="font-mono text-[#264143]/80">
                         {c.sessions.toLocaleString()} sessions · {c.totalUsers.toLocaleString()} users
                       </span>
+                      </div>
+                      <Ga4RankBar value={c.sessions} maximum={Math.max(1, ...data.aggregate!.channels.map(v => v.sessions))} />
                     </div>
                   ))}
                 </div>
@@ -337,11 +387,14 @@ export const V15AnalyticsPanel: React.FC = () => {
               ) : (
                 <div className="divide-y divide-[#E7E3DC] text-xs">
                   {data.aggregate.topPaths.map((p) => (
-                    <div key={p.path} className="py-2 flex items-center justify-between gap-2">
+                    <div key={p.path} className="py-3 space-y-2">
+                      <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[#264143] truncate">{p.path}</span>
                       <span className="font-mono text-[#264143]/80 shrink-0">
                         {p.screenPageViews.toLocaleString()} views
                       </span>
+                      </div>
+                      <Ga4RankBar value={p.screenPageViews} maximum={Math.max(1, ...data.aggregate!.topPaths.map(v => v.screenPageViews))} tint="#D96846" />
                     </div>
                   ))}
                 </div>
@@ -358,11 +411,14 @@ export const V15AnalyticsPanel: React.FC = () => {
               ) : (
                 <div className="divide-y divide-[#E7E3DC] text-xs">
                   {data.realtime.countries.map((c) => (
-                    <div key={c.country} className="py-2 flex items-center justify-between gap-2">
+                    <div key={c.country} className="py-3 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-medium text-[#264143]">{c.country}</span>
                       <span className="font-mono text-[#264143]/80">
                         {c.activeUsers.toLocaleString()} active · {c.screenPageViews.toLocaleString()} views
                       </span>
+                      </div>
+                      <Ga4RankBar value={c.activeUsers} maximum={Math.max(1, ...data.realtime!.countries.map(v => v.activeUsers))} />
                     </div>
                   ))}
                 </div>

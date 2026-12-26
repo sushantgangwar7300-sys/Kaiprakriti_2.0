@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { V14_NAV_ITEMS } from '../../data/v14Content';
+import { JourneyConsent } from './JourneyConsent';
 
 const UPLOADED_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_k4gci8k4gci8k4gc_180c18ea.png';
 export const GMAIL_COMPOSE_URL =
@@ -58,6 +59,7 @@ export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) =>
   };
 
   return (
+    <>
     <nav className="kp-nav" aria-label="Main">
       <div className="kp-nav-spacer" aria-hidden="true" />
       <V14Logo onNavigate={handleNavClick} />
@@ -135,6 +137,8 @@ export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) =>
         </div>
       )}
     </nav>
+    <JourneyConsent currentPath={currentPath} />
+    </>
   );
 };
 
@@ -234,6 +238,7 @@ export const V14Footer: React.FC<{
             <span>India</span>
           </div>
         </div>
+        <JourneyConsent currentPath={typeof window !== 'undefined' ? window.location.pathname : '/'} settings />
         <div className="baseline">
           <span>© Kai Prakriti</span>
           {showMotionToggle && onToggleMotion && (

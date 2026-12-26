@@ -13,7 +13,7 @@ export default async function handler(req, context) {
       req.headers.get('x-nf-client-connection-ip') ||
       req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
       'unknown'
-    const res = await handleApi(db, c, req, { clientIp })
+    const res = await handleApi(db, c, req, { clientIp, countryCode: context?.geo?.country?.code })
 
     // Cost-aware on-demand mail dispatch while DB is already awake for lead creation.
     // Fails closed in Deploy Previews (c.mailApproved === false).

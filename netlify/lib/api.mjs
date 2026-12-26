@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { id, random, mac, same, digest, verify, seal, open, requireOk as ok } from './security.mjs'
 import { audit } from './db.mjs'
+import { normalizeJourney } from './lead-journey.mjs'
 import { enqueue, enqueueMailPair } from './jobs.mjs'
 import { academy, webhook } from './academy.mjs'
 import { disconnectGa4, handleGa4OAuthCallback, queryGa4Analytics, startGa4OAuth } from './ga4.mjs'
@@ -33,6 +34,8 @@ const leadSchema = z.strictObject({
   email: z.email().max(180),
   phone: z.string().trim().max(40).optional().default(''),
   organisation: z.string().trim().max(125),
+  profession: z.string().trim().max(125).optional().default(''),
+  journey: z.unknown().optional(),
   message: z.string().trim().max(800),
   category: z.enum(['advisory', 'general', 'academy']),
   source: z.enum(PUBLIC_SOURCES),
@@ -55,7 +58,7 @@ const ACADEMY_KNOWN = new Set([
   'progress',
 ])
 
-export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
+export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode } = {}) {
   const k = c.keys
   const now = Date.now()
   const q = db.q
@@ -222,7 +225,14 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
     const dedup = digest(a.request)
     const res = await db.tx(async (sql) => {
       const sealed = seal(
-        { name: a.name, email: a.email, phone: a.phone, organisation: a.organisation, message: a.message },
+                {
+          name: a.name, email: a.email, phone: a.phone, organisation: a.organisation, message: a.message,
+          ...(a.profession ? { profession: a.profession } : {}),
+          ...(() => {
+            const journey = normalizeJourney(a.journey, now, countryCode, PUBLIC_SOURCES, a.source)
+            return journey ? { journey } : {}
+          })(),
+        },
         uid,
         k.fields[k.active],
       )
@@ -295,14 +305,31 @@ export async function handleApi(db, c, req, { clientIp = 'unknown' } = {}) {
           stage: stage.or(z.literal('')),
           topic: z.enum(['', 'general', 'cbam', 'ghg', 'brsr', 'esg']),
           offset: z.int().nonnegative(),
+          reveal: z.boolean().optional().default(false),
         })
         .parse(b)
+      const page = await db.tx(async (sql) => {
+        const raw = await sql(
+          "select id,created,category,topic,source,stage" + (f.reveal ? ",kid,sealed" : "") + " from leads where ($1='' or category=$1) and ($2='' or stage=$2) and ($3='' or topic=$3) order by created desc,id limit 50 offset $4",
+          [f.category, f.stage, f.topic, f.offset],
+        )
+        const details = {}
+        if (f.reveal) {
+          for (const row of raw) {
+            await audit(sql, u.id, 'detail', row.id)
+            details[row.id] = open(row.sealed, row.id, k.fields[row.kid])
+          }
+        }
+        return { rows: raw.map(({kid, sealed, ...metadata}) => metadata), ...(f.reveal ? { details } : {}) }
+      })
       return json({
         total: (await q('select count(*) as n from leads'))[0].n,
-        rows: await q(
-          "select id,created,category,topic,source,stage from leads where ($1='' or category=$1) and ($2='' or stage=$2) and ($3='' or topic=$3) order by created desc,id limit 50 offset $4",
-          [f.category, f.stage, f.topic, f.offset],
-        ),
+        filteredTotal: (await q("select count(*) as n from leads where ($1='' or category=$1) and ($2='' or stage=$2) and ($3='' or topic=$3)", [f.category, f.stage, f.topic]))[0].n,
+        summary: {
+          breakdown: await q("select 'stage' as dimension,stage as label,count(*) as n from leads group by stage union all select 'category',category,count(*) from leads group by category union all select 'topic',topic,count(*) from leads group by topic union all select 'source',source,count(*) from leads group by source"),
+          daily: await q("select floor(created / 86400000.0)::bigint as day,count(*) as n from leads where created >= $1 group by day order by day", [Math.floor(Date.now() / 86400000 - 29) * 86400000]),
+        },
+        ...page,
         jobs:
           u.role === 'admin'
             ? await q('select kind,recipient_slot,state,count(*) as n from outbox group by kind,recipient_slot,state order by kind,recipient_slot,state')
