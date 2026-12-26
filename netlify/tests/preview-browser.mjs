@@ -179,12 +179,26 @@ try {
       assert.equal(dbJobs.length, 4) // 2 leads x 2 recipients
 
       // 4. Operator sign-in via /admin-login -> /admin PostgreSQL Encrypted Leads (V15) alongside Firebase panel
-      await page.goto(`${origin}/admin-login`, { waitUntil: 'networkidle' })
+      // A stale local flag must never bypass the real server session on a home-screen shortcut.
+      await page.evaluate(() => localStorage.setItem('kai_prakriti_admin_auth','true'))
+      await page.goto(`${origin}/admin`, { waitUntil: 'networkidle' })
+      await page.locator('#v15-admin-login').waitFor({ timeout: 8000 })
+      assert.equal(await page.getByText('PostgreSQL Encrypted Leads (V15)').count(),0)
       await page.locator('#v15-admin-login').fill('ops-test')
       await page.locator('#v15-admin-password').fill(adminPass)
       await page.locator('form button[type=submit]').click()
       await page.getByText('PostgreSQL Encrypted Leads (V15)').waitFor({ timeout: 8000 })
       await page.getByText(/2 encrypted records/).waitFor({ timeout: 8000 })
+      const directory=page.locator('#v15-lead-directory');
+      const leadRow=directory.locator('tbody tr').first();
+      const layout=await leadRow.evaluate(e=>getComputedStyle(e).display);
+      assert.equal(layout,width===390?'grid':'table-row');
+      if(width===390){
+        assert(await directory.evaluate(e=>e.scrollWidth<=e.clientWidth+2),'Mobile directory must not overflow horizontally');
+        const navigation=page.getByRole('navigation',{name:'Admin sections'});
+        assert(await navigation.isVisible());
+        for (const button of await navigation.getByRole('button').all()) assert(await button.isVisible());
+      }
       await page.getByText('Firebase Firestore Lead Pipeline').waitFor({ timeout: 8000 })
       await page.getByText('Decrypt enquiry').first().click()
       await page.getByText(/learner@example\.invalid/).waitFor({ timeout: 5000 })
@@ -223,6 +237,11 @@ try {
       await analyticsPanel.getByText('GA4 Reporting Not Configured on Server').waitFor({ timeout: 5000 })
       assert.equal(await page.getByText(/Active Decision-Makers/).count(), 0)
       assert.equal(await page.getByText(/G-KP82910XZ/).count(), 0)
+      // Simulate expiry in a synthetic browser session; focusing must automatically show login.
+      await page.context().clearCookies();
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await page.locator('#v15-admin-login').waitFor({timeout:8000});
+      assert.equal(await page.getByTestId('v15-analytics-panel').count(),0);
 
       console.log('Preview browser: 18 route refreshes + error guard + both forms -> Thank You cards -> /admin + V15 status + GA4 verified')
     }

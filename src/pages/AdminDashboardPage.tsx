@@ -613,16 +613,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   });
 
   return (
-    <div className="min-h-screen bg-[#FBF9F5] text-[#264143] py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
+    <div className="min-h-screen min-w-0 bg-[#FBF9F5] text-[#264143] py-4 sm:py-10 px-3 sm:px-6 lg:px-8">
+      <div className="max-w-7xl min-w-0 mx-auto space-y-4 sm:space-y-8">
         
         {/* =========================================================
             HEADER & RESPONSIVE NAVIGATION BAR (Borderless Logo)
             ========================================================= */}
-        <header className="p-4 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <header id="admin-sections" className="min-w-0 p-3 sm:p-6 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           
           {/* Brand & User Identity - Borderless larger emblem */}
-          <div className="flex items-center space-x-3 sm:space-x-3.5">
+          <div className="flex min-w-0 items-center space-x-3 sm:space-x-3.5">
             <div className="shrink-0">
               <div className="sm:hidden">
                 <KaiPrakritiEmblem size={40} theme="relax" circularBorder={true} />
@@ -631,7 +631,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <KaiPrakritiEmblem size={50} theme="relax" circularBorder={true} />
               </div>
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                 <h1 className="font-serif text-base sm:text-xl font-bold tracking-tight text-[#264143]">
                   Kai Prakriti Management Portal
@@ -648,25 +648,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           </div>
 
           {/* Tab Switchers: Leads first, followed by Services, Insights, Integrations, Analytics */}
-          <div className="flex items-center justify-between sm:justify-start gap-2 sm:gap-3 w-full md:w-auto">
-            <div className="flex items-center p-1 rounded-xl border border-[#E7E3DC] bg-[#FBF9F5] text-xs font-medium w-full sm:w-auto overflow-x-auto scrollbar-none">
+          <nav aria-label="Admin sections" className="grid min-w-0 w-full grid-cols-3 gap-1 p-1 rounded-2xl border border-[#E7E3DC] bg-[#FBF9F5] text-[11px] font-medium lg:flex lg:flex-wrap lg:items-center lg:w-auto xl:shrink-0">
               <button
                 type="button"
                 onClick={() => setActiveTab('leads')}
-                className={`flex-1 sm:flex-initial px-3 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                aria-pressed={activeTab === 'leads'}
+                className={`min-h-12 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition-colors md:flex-row md:gap-1.5 md:px-3 lg:min-h-11 lg:whitespace-nowrap ${
                   activeTab === 'leads'
                     ? 'bg-[#D96846] text-white font-semibold shadow-xs'
                     : 'text-[#264143] hover:text-[#D96846] hover:bg-white'
                 }`}
               >
                 <Database className="w-3.5 h-3.5" />
-                <span>Leads ({leads.length})</span>
+                <span>Leads</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setActiveTab('services')}
-                className={`flex-1 sm:flex-initial px-3 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                aria-pressed={activeTab === 'services'}
+                className={`min-h-12 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition-colors md:flex-row md:gap-1.5 md:px-3 lg:min-h-11 lg:whitespace-nowrap ${
                   activeTab === 'services'
                     ? 'bg-[#D96846] text-white font-semibold shadow-xs'
                     : 'text-[#264143] hover:text-[#D96846] hover:bg-white'
@@ -679,7 +680,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('blogs')}
-                className={`flex-1 sm:flex-initial px-3 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                aria-pressed={activeTab === 'blogs'}
+                className={`min-h-12 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition-colors md:flex-row md:gap-1.5 md:px-3 lg:min-h-11 lg:whitespace-nowrap ${
                   activeTab === 'blogs'
                     ? 'bg-[#D96846] text-white font-semibold shadow-xs'
                     : 'text-[#264143] hover:text-[#D96846] hover:bg-white'
@@ -692,14 +694,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('integrations')}
-                className={`flex-1 sm:flex-initial px-3 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                aria-pressed={activeTab === 'integrations'}
+                className={`min-h-12 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition-colors md:flex-row md:gap-1.5 md:px-3 lg:min-h-11 lg:whitespace-nowrap ${
                   activeTab === 'integrations'
                     ? 'bg-[#D96846] text-white font-semibold shadow-xs'
                     : 'text-[#264143] hover:text-[#D96846] hover:bg-white'
                 }`}
               >
                 <Mail className="w-3.5 h-3.5" />
-                <span className="flex items-center gap-1">
+                <span className="flex flex-wrap justify-center items-center gap-1">
                   Gmail & DB
                   {isGoogleLinked && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />}
                 </span>
@@ -708,7 +711,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveTab('analytics')}
-                className={`flex-1 sm:flex-initial px-3 py-2 rounded-lg transition-all flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                aria-pressed={activeTab === 'analytics'}
+                className={`min-h-12 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl px-1.5 py-2 text-center transition-colors md:flex-row md:gap-1.5 md:px-3 lg:min-h-11 lg:whitespace-nowrap ${
                   activeTab === 'analytics'
                     ? 'bg-[#D96846] text-white font-semibold shadow-xs'
                     : 'text-[#264143] hover:text-[#D96846] hover:bg-white'
@@ -717,18 +721,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <BarChart3 className="w-3.5 h-3.5" />
                 <span>Analytics</span>
               </button>
-            </div>
-
             <button
               type="button"
               onClick={onLogout}
-              className="p-2 sm:p-2.5 rounded-xl border border-[#E7E3DC] bg-white hover:bg-red-50 hover:text-red-700 hover:border-red-200 text-[#264143] text-xs font-medium flex items-center gap-1.5 transition-colors shrink-0 cursor-pointer"
+              className="min-h-12 min-w-0 flex flex-col items-center justify-center gap-1 rounded-xl border border-[#E7E3DC] bg-white px-1.5 py-2 text-center text-[#264143] hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors cursor-pointer md:flex-row md:px-3 lg:min-h-11"
               title="Sign out of Admin Dashboard"
             >
-              <LogOut className="w-4 h-4" />
-              <span className="hidden sm:inline">Logout</span>
+              <LogOut className="w-4 h-4 shrink-0" />
+              <span>Logout</span>
             </button>
-          </div>
+          </nav>
 
         </header>
 
@@ -821,7 +823,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Status Filter Chips */}
-              <div className="flex items-center space-x-2 overflow-x-auto pb-1 text-xs">
+              <div className="flex flex-wrap items-center gap-2 pb-1 text-xs">
                 <span className="text-[#264143]/60 font-medium whitespace-nowrap text-xs">Status:</span>
                 {['all', 'new', 'contacted', 'scoping', 'proposal', 'won'].map((st) => (
                   <button
@@ -946,12 +948,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   key={lead.id}
                   className="p-4 rounded-3xl border border-[#E7E3DC] bg-white shadow-xs space-y-3"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h4 className="font-serif font-bold text-base text-[#264143]">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <h4 className="font-serif font-bold text-base text-[#264143] break-words">
                         {lead.company}
                       </h4>
-                      <div className="text-xs font-medium text-[#264143]/80 mt-0.5">
+                      <div className="text-xs font-medium text-[#264143]/80 mt-0.5 break-all">
                         {lead.name} • {lead.email}
                       </div>
                     </div>
@@ -959,7 +961,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <select
                       value={lead.status}
                       onChange={(e) => handleStatusChange(lead.id, e.target.value as any)}
-                      className="px-2 py-1 rounded-md text-[11px] font-semibold border bg-white text-[#264143]"
+                      className="min-h-11 px-2 py-1 rounded-md text-[11px] font-semibold border bg-white text-[#264143]"
                     >
                       <option value="new">NEW</option>
                       <option value="contacted">CONTACTED</option>
@@ -974,18 +976,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     Practice: {lead.serviceId}
                   </div>
 
-                  <div className="pt-2 border-t border-[#E7E3DC] flex items-center justify-between text-xs">
+                  <div className="pt-2 border-t border-[#E7E3DC] flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="text-[#264143]/60">{lead.source}</span>
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() => setSelectedLead(lead)}
-                        className="px-2.5 py-1 rounded-lg border border-[#E7E3DC] font-semibold text-[#264143]"
+                        className="min-h-11 px-3 py-2 rounded-lg border border-[#E7E3DC] font-semibold text-[#264143]"
                       >
                         Details
                       </button>
                       <button
                         onClick={() => handleDeleteLead(lead.id)}
-                        className="p-1 rounded-lg text-red-600 hover:bg-red-50"
+                        className="min-h-11 min-w-11 inline-flex items-center justify-center p-2 rounded-lg text-red-600 hover:bg-red-50"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -998,7 +1000,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {/* Selected Lead Modal */}
             {selectedLead && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-                <div className="w-full max-w-lg rounded-3xl border border-[#E7E3DC] p-6 sm:p-8 bg-white shadow-2xl space-y-4">
+                <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-[#E7E3DC] p-4 sm:p-8 bg-white shadow-2xl space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-[#E7E3DC]">
                     <div>
                       <span className="text-xs font-semibold text-[#D96846] uppercase tracking-wider block">
@@ -1056,7 +1058,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             {/* Add Lead Modal */}
             {isAddLeadOpen && (
               <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
-                <div className="w-full max-w-lg rounded-3xl border border-[#E7E3DC] p-6 sm:p-8 bg-white shadow-2xl space-y-4">
+                <div className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-3xl border border-[#E7E3DC] p-4 sm:p-8 bg-white shadow-2xl space-y-4">
                   <div className="flex items-center justify-between pb-3 border-b border-[#E7E3DC]">
                     <h3 className="font-serif text-xl font-bold text-[#264143]">
                       Add New Lead Entry

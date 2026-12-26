@@ -22,7 +22,7 @@ import { V14ContactPage } from './pages/v14/V14ContactPage';
 // Preserved Admin Portal Pages
 import { AdminLoginPage } from './pages/AdminLoginPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
-import { adminLogoutV15 } from './services/v15Api';
+import { adminLogoutV15, checkAdminSessionV15, V15_OPERATOR_RECHECK } from './services/v15Api';
 
 const LEGACY_HTML_ROUTES: Record<string, string> = {
   '/index.html': '/',
@@ -104,19 +104,53 @@ export default function App() {
     typeof window !== 'undefined' ? window.location.search : ''
   );
 
-  // Admin authentication state
-  const [isAdminAuthenticated, setIsAdminAuthenticated] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('kai_prakriti_admin_auth') === 'true';
-    } catch {
-      return false;
-    }
-  });
+  // Server-confirmed session; a stale browser flag never unlocks private data.
+  const [adminGate, setAdminGate] = useState<'checking' | 'ready' | 'signin' | 'error'>('checking');
+  const [sessionNotice, setSessionNotice] = useState('');
+  const [sessionRetry, setSessionRetry] = useState(0);
+  useEffect(() => {
+    if (pathname !== '/admin') return;
+    let alive = true;
+    let generation = 0;
+    const verify = async (initial = false) => {
+      const current = ++generation;
+      if (initial) setAdminGate('checking');
+      try {
+        const allowed = await checkAdminSessionV15();
+        if (!alive || current !== generation) return;
+        if (allowed) { setAdminGate('ready'); setSessionNotice(''); }
+        else {
+          try { localStorage.removeItem('kai_prakriti_admin_auth'); } catch {}
+          setSessionNotice('Sign in securely to open your dashboard. If your session expired, simply sign in again.');
+          setAdminGate('signin');
+        }
+      } catch {
+        if (!alive || current !== generation) return;
+        setSessionNotice('Unable to verify your session. Check your connection and try again.');
+        setAdminGate('error');
+      }
+    };
+    const refresh = () => { if (document.visibilityState === 'visible') void verify(); };
+    const interval = window.setInterval(refresh, 60_000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener(V15_OPERATOR_RECHECK, refresh);
+    document.addEventListener('visibilitychange', refresh);
+    void verify(true);
+    return () => {
+      alive = false;
+      window.clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener(V15_OPERATOR_RECHECK, refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [pathname, sessionRetry]);
 
   // Sync browser back/forward navigation
   useEffect(() => {
     const onPopState = () => {
-      setPathname(normalizePath(window.location.pathname));
+      const nextPath = normalizePath(window.location.pathname);
+      if (nextPath === '/admin') { setAdminGate('checking'); setSessionRetry(n=>n+1); }
+      setPathname(nextPath);
       setSearch(window.location.search);
     };
     window.addEventListener('popstate', onPopState);
@@ -168,6 +202,7 @@ export default function App() {
     if (typeof window !== 'undefined') {
       window.history.pushState({}, '', fullUrl);
     }
+    if (nextPath === '/admin') { setAdminGate('checking'); setSessionRetry(n=>n+1); }
     setPathname(nextPath);
     setSearch(nextSearch);
 
@@ -193,18 +228,14 @@ export default function App() {
   );
 
   const handleAdminLoginSuccess = () => {
-    setIsAdminAuthenticated(true);
-    try {
-      localStorage.setItem('kai_prakriti_admin_auth', 'true');
-    } catch {
-      // ignore storage errors
-    }
+    setAdminGate('checking');
+    setSessionNotice('');
     navigate('/admin');
   };
 
   const handleAdminLogout = () => {
     void adminLogoutV15();
-    setIsAdminAuthenticated(false);
+    setAdminGate('signin');
     try {
       localStorage.removeItem('kai_prakriti_admin_auth');
     } catch {
@@ -230,7 +261,11 @@ export default function App() {
   if (pathname === '/admin') {
     return (
       <div className="min-h-screen w-full bg-white text-[#2F3020] font-sans">
-        {isAdminAuthenticated ? (
+        {adminGate === 'checking' ? (
+          <div role="status" className="p-8 text-center text-[#264143]">Verifying your secure session…</div>
+        ) : adminGate === 'error' ? (
+          <div role="alert" className="p-8 text-center text-[#264143] space-y-4"><p>{sessionNotice}</p><button type="button" className="px-4 py-3 rounded-xl bg-[#264143] text-white" onClick={() => setSessionRetry(n=>n+1)}>Retry secure session</button><a href="/admin-login" className="block underline">Open login page</a></div>
+        ) : adminGate === 'ready' ? (
           <AdminDashboardPage
             theme="verdant"
             mode="light"
@@ -239,6 +274,7 @@ export default function App() {
           />
         ) : (
           <AdminLoginPage
+            notice={sessionNotice}
             theme="verdant"
             mode="light"
             onLoginSuccess={handleAdminLoginSuccess}

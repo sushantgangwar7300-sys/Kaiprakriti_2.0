@@ -198,10 +198,11 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
 
   if (apiPath === 'login') {
     await limit('login' + clientIp, 8)
-    const a = z.strictObject({ login: z.string().regex(/^[a-z0-9_-]{3,48}$/), password: z.string().min(15).max(128) }).parse(b)
+    const a = z.strictObject({ login: z.string().regex(/^[a-z0-9_-]{3,48}$/), password: z.string().min(15).max(128), operator: z.boolean().optional().default(false) }).parse(b)
     await limit('account' + a.login, 8)
     const [r] = await q('select * from accounts where login=$1 and enabled', [a.login])
     ok(await verify(a.password, r?.passhash), 401)
+    if (a.operator) ok(['admin', 'adviser'].includes(r.role), 401)
     const t = random()
     await db.tx(async (sql) => {
       await sql('delete from sessions where token=$1', [digest(token)])

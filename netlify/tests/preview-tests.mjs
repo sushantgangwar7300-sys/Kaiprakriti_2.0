@@ -497,6 +497,7 @@ try {
   await call('publish', { id: 'cbam-v15', revision: 1 })
   await call('logout', {})
   await call('session')
+  await call('login', { login: 'student', password: pass, operator: true }, 401)
   await call('login', { login: 'student', password: pass })
   await call('analytics?range=7d', null, 403)
   await call('analytics/connect/start', {}, 403)

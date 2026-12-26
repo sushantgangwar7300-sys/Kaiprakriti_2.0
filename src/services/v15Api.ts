@@ -73,12 +73,21 @@ export interface V15AdminLeadDetail {
 }
 
 let cachedCsrf: string | null = null;
+export const V15_OPERATOR_RECHECK = 'kai:operator-session-recheck';
+const operatorRole = (role?: string) => role === 'admin' || role === 'adviser';
+function notifyOperatorAuthFailure(path: string) {
+  if (typeof window !== 'undefined' && window.location.pathname === '/admin' &&
+      ['list','detail','follow','delete','analytics','analytics/connect/start','analytics/disconnect'].includes(path)) {
+    window.dispatchEvent(new Event(V15_OPERATOR_RECHECK));
+  }
+}
 
 async function getSession(forceRefresh = false): Promise<{ csrf: string; role?: string }> {
   if (cachedCsrf && !forceRefresh) return { csrf: cachedCsrf };
   const r = await fetch('/api/v1/session', {
     method: 'GET',
     credentials: 'same-origin',
+    cache: 'no-store',
   });
   if (!r.ok) {
     throw new Error('Unable to establish a secure session. Please refresh and try again.');
@@ -120,6 +129,7 @@ async function postV15<T>(path: string, body: unknown): Promise<T> {
     throw new Error('Too many attempts. Please wait a few minutes before trying again.');
   }
   if (r.status === 401 || r.status === 403) {
+    notifyOperatorAuthFailure(path);
     throw new Error('Authentication required. Please sign in with an operator account.');
   }
   if (!r.ok) {
@@ -136,8 +146,14 @@ export async function submitV15Lead(payload: V15LeadPayload): Promise<V15LeadRes
   return result;
 }
 
+export async function checkAdminSessionV15(): Promise<boolean> {
+  const session = await getSession(true);
+  return operatorRole(session.role);
+}
+
 export async function adminLoginV15(login: string, password: string): Promise<{ role?: string }> {
-  const res = await postV15<{ csrf?: string; role?: string }>('login', { login, password });
+  const res = await postV15<{ csrf?: string; role?: string }>('login', { login, password, operator: true });
+  if (!operatorRole(res.role)) throw new Error('An authorized operator account is required.');
   if (res.csrf) cachedCsrf = res.csrf;
   return { role: res.role };
 }
@@ -210,6 +226,7 @@ export async function fetchV15Analytics(range: '7d' | '30d' = '7d'): Promise<V15
   });
 
   if (r.status === 401 || r.status === 403) {
+    notifyOperatorAuthFailure('analytics');
     throw Object.assign(new Error('Operator authentication required to view GA4 analytics.'), { code: 'UNAUTHORIZED' });
   }
 
