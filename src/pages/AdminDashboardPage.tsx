@@ -5,6 +5,7 @@ import { INITIAL_BLOG_POSTS } from '../data/blogData';
 import { getStoredServices, saveService, updateService, deleteService } from '../data/servicesStore';
 import { KaiPrakritiEmblem } from '../components/KaiPrakritiEmblem';
 import { V15PostgresLeadsPanel } from '../components/V15PostgresLeadsPanel';
+import { V15NotificationStatusBanner } from '../components/V15NotificationStatusBanner';
 import {
   BarChart3,
   Users,
@@ -731,93 +732,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         </header>
 
         {/* =========================================================
-            GOOGLE WORKSPACE & GMAIL LEAD ALERTS BANNER
+            V15 SERVER NOTIFICATION STATUS BANNER
             ========================================================= */}
-        <div className={`p-4 sm:p-5 rounded-3xl border transition-all ${
-          isGoogleLinked
-            ? 'bg-gradient-to-r from-[#3E6B48]/10 via-white to-[#3E6B48]/5 border-[#3E6B48]/30 shadow-2xs'
-            : 'bg-gradient-to-r from-[#D96846]/10 via-[#FAF8F5] to-white border-[#D96846]/30 shadow-2xs'
-        }`}>
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <div className="flex items-start sm:items-center gap-3.5">
-              <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 shadow-2xs ${
-                isGoogleLinked ? 'bg-[#3E6B48] text-white' : 'bg-[#D96846] text-white'
-              }`}>
-                <Mail className="w-5 h-5" />
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-serif font-bold text-sm sm:text-base text-[#264143]">
-                    Google Workspace & Gmail Lead Alerts
-                  </span>
-                  {isGoogleLinked ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-[#3E6B48]/15 text-[#3E6B48] border border-[#3E6B48]/30">
-                      <CheckCircle2 className="w-3 h-3" />
-                      Active: {googleLinkedEmail || TARGET_NOTIFICATION_EMAIL}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold bg-[#D96846]/15 text-[#D96846] border border-[#D96846]/30">
-                      <AlertCircle className="w-3 h-3" />
-                      Link Required for {TARGET_NOTIFICATION_EMAIL}
-                    </span>
-                  )}
-                </div>
-                <p className="text-xs text-[#264143]/75 leading-relaxed">
-                  Whenever any person fills out the inquiry or consultation form, full lead details are automatically dispatched to <strong className="text-[#264143] font-semibold">{TARGET_NOTIFICATION_EMAIL}</strong> via the Gmail API.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {isGoogleLinked ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={handleRequestTestEmail}
-                    disabled={testEmailSending}
-                    className="px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-[#264143] hover:bg-black text-white flex items-center gap-1.5 transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5 text-[#E99F4C]" />
-                    <span>{testEmailSending ? 'Sending...' : 'Send Test Lead Alert'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleUnlinkGoogle}
-                    className="px-3.5 py-2.5 rounded-xl text-xs font-semibold border border-[#E7E3DC] hover:border-red-300 bg-white hover:bg-red-50 text-[#264143] hover:text-red-700 transition-colors cursor-pointer"
-                  >
-                    Unlink
-                  </button>
-                </>
-              ) : (
-                <GoogleSignInButton
-                  onClick={handleLinkGoogle}
-                  isLoading={isLinkingGoogle}
-                  label="Link Google Account (KaiPrakriti@gmail.com)"
-                />
-              )}
-            </div>
-          </div>
-
-          {testEmailResult && (
-            <div className={`mt-3 p-3 rounded-2xl text-xs font-medium flex items-center justify-between gap-2 ${
-              testEmailResult.success
-                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                : 'bg-red-50 text-red-800 border border-red-200'
-            }`}>
-              <div className="flex items-center gap-2">
-                {testEmailResult.success ? <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" /> : <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />}
-                <span>{testEmailResult.message}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTestEmailResult(null)}
-                className="text-xs hover:underline cursor-pointer opacity-70 hover:opacity-100"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-        </div>
+        <V15NotificationStatusBanner />
 
         {/* =========================================================
             TAB 1: ANALYTICS & GROWTH
@@ -1802,13 +1719,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <div className="space-y-1">
                   <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#3E6B48] uppercase tracking-wider">
                     <ShieldCheck className="w-4 h-4 text-[#3E6B48]" />
-                    <span>Google Workspace Lead Notification Hub</span>
+                    <span>Legacy Firebase / Optional Google Workspace Settings</span>
                   </div>
                   <h2 className="font-serif text-2xl font-bold text-[#264143]">
-                    Automated Form Lead Forwarding to Gmail
+                    Optional Legacy Google Workspace Linking
                   </h2>
                   <p className="text-xs text-[#264143]/70 max-w-2xl leading-relaxed">
-                    Whenever any person fills out the public contact form or unlocks the sovereign services catalogue, their name, company, email, phone, and requirements are immediately sent to your inbox.
+                    Optional legacy Firebase/Gmail integration. V15 production notifications use server-side SMTP outbox jobs with reference-only alerts and do not require linking a Google account here.
                   </p>
                 </div>
 

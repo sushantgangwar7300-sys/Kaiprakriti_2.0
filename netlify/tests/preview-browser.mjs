@@ -39,13 +39,23 @@ const db = await database(c, { memory: true })
 const adminPass = random()
 await createAccount(db, 'ops-test', adminPass, 'admin')
 
+let healthMode = 'disabled'
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url || '/', 'http://127.0.0.1:4194')
   const cleanPath = urlObj.pathname.length > 1 ? urlObj.pathname.replace(/\/+$/, '') : urlObj.pathname
 
   if (cleanPath === '/health') {
-    res.writeHead(200, { 'Content-Type': MIME.json })
-    return res.end(JSON.stringify({ ok: true }))
+    if (healthMode === 'unavailable') {
+      res.writeHead(503, { 'Content-Type': MIME.json, 'Cache-Control': 'private, no-store' })
+      return res.end(JSON.stringify({ ok: false, error: 'Configuration incomplete' }))
+    }
+    if (healthMode === 'configured') {
+      res.writeHead(200, { 'Content-Type': MIME.json, 'Cache-Control': 'private, no-store' })
+      return res.end(JSON.stringify({ ok: true, service: 'kai-prakriti-v15', context: 'production', mailActive: true }))
+    }
+    res.writeHead(200, { 'Content-Type': MIME.json, 'Cache-Control': 'private, no-store' })
+    return res.end(JSON.stringify({ ok: true, service: 'kai-prakriti-v15', context: 'deploy-preview', mailActive: false }))
   }
   if (cleanPath === '/ready') {
     await healthCheck(db, 2000)
@@ -112,7 +122,12 @@ try {
     const page = await browser.newPage({ viewport: { width, height: 860 } })
     const errors = []
     page.on('response', (r) => {
-      if (r.status() >= 400 && !r.url().includes('/api/v1/lead') && !r.url().includes('/api/v1/google-token/status')) {
+      if (
+        r.status() >= 400 &&
+        !r.url().includes('/api/v1/lead') &&
+        !r.url().includes('/api/v1/google-token/status') &&
+        !(healthMode === 'unavailable' && r.url().endsWith('/health'))
+      ) {
         errors.push(`${r.status()} ${r.url()}`)
       }
     })
@@ -173,7 +188,24 @@ try {
       await page.getByText('Firebase Firestore Lead Pipeline').waitFor({ timeout: 8000 })
       await page.getByText('Decrypt enquiry').first().click()
       await page.getByText(/learner@example\.invalid/).waitFor({ timeout: 5000 })
-      console.log('Preview browser: 18 route refreshes + error guard + both forms -> Thank You cards -> /admin PostgreSQL + Firebase verified')
+
+      // 5. Verify V15 Notification Status Banner (disabled -> configured -> unavailable) & absence of misleading legacy banner
+      const banner = page.getByTestId('v15-notification-banner')
+      await banner.waitFor({ timeout: 5000 })
+      await banner.getByText('Notifications disabled (deploy-preview)').waitFor()
+      assert.equal(await page.getByText(/Link Required/).count(), 0, 'Misleading Link Required banner must not appear')
+      assert.equal(await page.getByText(/via the Gmail API/).count(), 0, 'Misleading Gmail API claim must not appear')
+
+      healthMode = 'configured'
+      await banner.getByRole('button', { name: 'Check Status' }).click()
+      await banner.getByText('Gmail notifications configured — two recipients').waitFor({ timeout: 5000 })
+
+      healthMode = 'unavailable'
+      await banner.getByRole('button', { name: 'Check Status' }).click()
+      await banner.getByText('Notification status unavailable').waitFor({ timeout: 5000 })
+      healthMode = 'disabled'
+
+      console.log('Preview browser: 18 route refreshes + error guard + both forms -> Thank You cards -> /admin + V15 notification status verified')
     }
 
     assert.equal(errors.length, 0, `Errors at ${width}px: ${errors.join('; ')}`)
