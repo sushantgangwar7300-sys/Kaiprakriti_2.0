@@ -206,10 +206,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
                     Advisory & Engagement
                   </div>
                   <a
-                    href="mailto:Kaiprakriti@gmail.com"
+                    href="mailto:operations@kaiprakriti.com"
                     className="text-white font-bold underline underline-offset-4 hover:text-neutral-300 text-sm tracking-wide block transition-colors mt-0.5"
                   >
-                    Kaiprakriti@gmail.com
+                    operations@kaiprakriti.com
                   </a>
                 </div>
               </div>

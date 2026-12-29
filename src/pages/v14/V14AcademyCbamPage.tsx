@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { V14Footer, V14NavBar } from '../../components/v14/V14Layout';
 import { V14CourseInterestForm } from '../../components/v14/V14CourseInterestForm';
 
@@ -7,6 +7,14 @@ interface V14AcademyCbamPageProps {
 }
 
 export const V14AcademyCbamPage: React.FC<V14AcademyCbamPageProps> = ({ onNavigate }) => {
+  useEffect(() => {
+    if (window.location.hash !== '#cbam-interest') return;
+    const frame = requestAnimationFrame(() => {
+      const formTarget = document.getElementById('cbam-interest');
+      if (formTarget) { formTarget.focus({preventScroll:true}); formTarget.scrollIntoView({block:'start'}); }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
   const navLink = (path: string, label: string) => (
     <a
       href={path}
@@ -44,7 +52,7 @@ export const V14AcademyCbamPage: React.FC<V14AcademyCbamPageProps> = ({ onNaviga
             <p>Paid online subscription in development. Launch date and price are unconfirmed.</p>
             {navLink('/insights/cbam-buyer-request', 'Read a free field guide ↗')}
           </div>
-          <V14CourseInterestForm sourceLabel="Academy CBAM Course Interest" />
+          <div id="cbam-interest" tabIndex={-1} style={{scrollMarginTop:24}}><V14CourseInterestForm sourceLabel="Academy CBAM Course Interest" /></div>
         </div>
 
         <section className="paper">

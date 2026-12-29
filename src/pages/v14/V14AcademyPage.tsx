@@ -1,5 +1,5 @@
 import React from 'react';
-import { V14_MEDIA } from '../../data/v14Media';
+import { V14_MEDIA, mediaSrcSet } from '../../data/v14Media';
 import { V14Footer, V14NavBar } from '../../components/v14/V14Layout';
 import { V14CourseInterestForm } from '../../components/v14/V14CourseInterestForm';
 
@@ -30,7 +30,7 @@ export const V14AcademyPage: React.FC<V14AcademyPageProps> = ({ onNavigate }) =>
       <main className="inside">
         <small>ACADEMY</small>
         <h1>
-          ESG learning <em>at your pace.</em>
+          ESG and CBAM learning <em>at your pace.</em>
         </h1>
 
         <div className="learn">
@@ -92,7 +92,7 @@ export const V14AcademyPage: React.FC<V14AcademyPageProps> = ({ onNavigate }) =>
             width={600}
             height={480}
             loading="lazy"
-            src={V14_MEDIA.topic4}
+            src={V14_MEDIA.topic4} srcSet={mediaSrcSet(V14_MEDIA.topic4)} sizes="(max-width: 768px) 100vw, 600px"
             alt="Learner taking notes beside a laptop"
           />
         </section>

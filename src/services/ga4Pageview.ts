@@ -4,7 +4,7 @@ const ORIGINS = new Set(['https://kaiprakriti.com', 'https://www.kaiprakriti.com
 const PATHS = new Set(['/', '/advisory', '/advisory/cbam', '/advisory/brsr', '/advisory/ghg-accounting',
   '/advisory/carbon-projects', '/advisory/esg-training', '/advisory/esg', '/academy', '/academy/cbam',
   '/insights', '/insights/cbam-buyer-request', '/insights/scope-3-purchases-freight',
-  '/insights/workforce-reporting', '/insights/brsr-evidence', '/news', '/faqs', '/contact']);
+  '/insights/workforce-reporting', '/insights/brsr-evidence', '/news', '/faqs', '/contact', '/about', '/privacy']);
 type Gtag = (...args: unknown[]) => void;
 type AnalyticsWindow = Window & { gtag?: Gtag; dataLayer?: unknown[]; 'ga-disable-G-KKZN6CKBR3'?: boolean };
 const denied = {analytics_storage:'denied', ad_storage:'denied', ad_user_data:'denied', ad_personalization:'denied'};

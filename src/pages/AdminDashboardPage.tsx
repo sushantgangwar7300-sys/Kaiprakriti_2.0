@@ -37,6 +37,7 @@ import {
 import { GoogleSignInButton } from '../components/GoogleSignInButton';
 import {
   TARGET_NOTIFICATION_EMAIL,
+  preloadGoogleIdentityServices,
   linkGoogleAccount,
   unlinkGoogleAccount,
   dispatchLeadEmailViaGmail,
@@ -142,6 +143,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   });
 
   // Event Listeners for real-time local updates & server sync & Firebase Firestore
+  useEffect(()=>{preloadGoogleIdentityServices();},[]);
   useEffect(() => {
     // 1. Check and subscribe to live Firestore leads
     testFirestoreConnection().then(setIsFirestoreConnected);

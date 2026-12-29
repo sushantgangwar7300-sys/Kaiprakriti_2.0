@@ -1,5 +1,5 @@
 import React from 'react';
-import { V14_MEDIA } from '../../data/v14Media';
+import { V14_MEDIA, mediaSrcSet } from '../../data/v14Media';
 import { V14_ADVISORY_SERVICES, V14_ENGAGEMENT_STEPS } from '../../data/v14Content';
 import { V14Footer, V14NavBar } from '../../components/v14/V14Layout';
 import { V14ThreadArt } from '../../components/v14/V14ThreadArt';
@@ -42,8 +42,7 @@ export const V14AdvisoryPage: React.FC<V14AdvisoryPageProps> = ({ onNavigate }) 
               to <em>reports.</em>
             </h1>
             <p>
-              Bring a reporting request or a gap in your data. We’ll help trace the figures back
-              to their source.
+              ESG and sustainability advisory for Indian teams: EU CBAM buyer-data readiness, BRSR evidence and Scope 1–3 carbon accounting. Bring a reporting request or gap in your data.
             </p>
           </div>
         </section>
@@ -118,7 +117,7 @@ export const V14AdvisoryPage: React.FC<V14AdvisoryPageProps> = ({ onNavigate }) 
             width={600}
             height={480}
             loading="lazy"
-            src={V14_MEDIA.topic1}
+            src={V14_MEDIA.topic1} srcSet={mediaSrcSet(V14_MEDIA.topic1)} sizes="(max-width: 768px) 100vw, 600px"
             alt="Calculator and statements laid out for review"
           />
         </section>

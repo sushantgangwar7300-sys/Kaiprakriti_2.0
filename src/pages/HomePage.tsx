@@ -688,10 +688,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onNavigate }) => {
               <span>
                 {language === 'en' ? 'Official Correspondence: ' : 'आधिकारिक संपर्क ईमेल: '}
                 <a
-                  href="mailto:Kaiprakriti@gmail.com"
+                  href="mailto:operations@kaiprakriti.com"
                   className="text-white font-medium hover:underline ml-1"
                 >
-                  Kaiprakriti@gmail.com
+                  operations@kaiprakriti.com
                 </a>
               </span>
             </div>

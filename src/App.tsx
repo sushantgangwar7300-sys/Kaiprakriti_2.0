@@ -3,28 +3,19 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { PageId } from './types';
-import { V14_ADVISORY_SERVICES, V14_INSIGHTS } from './data/v14Content';
 
-// V14 Frontend Pages (18 linked routes)
-import { V14HomePage } from './pages/v14/V14HomePage';
-import { V14AdvisoryPage } from './pages/v14/V14AdvisoryPage';
-import { V14AdvisoryDetailPage } from './pages/v14/V14AdvisoryDetailPage';
-import { V14AcademyPage } from './pages/v14/V14AcademyPage';
-import { V14AcademyCbamPage } from './pages/v14/V14AcademyCbamPage';
-import { V14InsightsPage } from './pages/v14/V14InsightsPage';
-import { V14InsightDetailPage } from './pages/v14/V14InsightDetailPage';
-import { V14NewsPage } from './pages/v14/V14NewsPage';
-import { V14FaqsPage } from './pages/v14/V14FaqsPage';
-import { V14ContactPage } from './pages/v14/V14ContactPage';
+import { PublicRoute } from './PublicRoute';
 
 // Preserved Admin Portal Pages
-import { AdminLoginPage } from './pages/AdminLoginPage';
-import { AdminDashboardPage } from './pages/AdminDashboardPage';
+const AdminLoginPage = lazy(() => import('./pages/AdminLoginPage').then(m => ({ default: m.AdminLoginPage })));
+const AdminDashboardPage = lazy(() => import('./pages/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
 import { adminLogoutV15, checkAdminSessionV15, V15_OPERATOR_RECHECK } from './services/v15Api';
 import { trackPublicPage } from './services/ga4Pageview';
 import { ANALYTICS_CONSENT_CHANGED, ANALYTICS_CHOICE_KEY, resetConsentFromOtherTab } from './services/analyticsConsent';
+import { routeTitle } from './seo/routes.mjs';
+import { applyRouteSeo } from './seo/runtime';
 
 const LEGACY_HTML_ROUTES: Record<string, string> = {
   '/index.html': '/',
@@ -53,30 +44,6 @@ function normalizePath(rawPath: string): string {
     ? withoutHash.slice(0, -1)
     : withoutHash;
   return LEGACY_HTML_ROUTES[cleaned] ?? cleaned;
-}
-
-function getPageTitle(pathname: string): string {
-  if (pathname === '/') return 'Kai Prakriti — Sustainability & ESG Advisory';
-  if (pathname === '/advisory') return 'Advisory Services — Kai Prakriti';
-  if (pathname.startsWith('/advisory/')) {
-    const slug = pathname.slice('/advisory/'.length);
-    const service = V14_ADVISORY_SERVICES.find((s) => s.slug === slug);
-    return service ? `${service.title} — Kai Prakriti` : 'Advisory Services — Kai Prakriti';
-  }
-  if (pathname === '/academy') return 'Academy — Kai Prakriti';
-  if (pathname === '/academy/cbam') return 'CBAM Masterclass — Kai Prakriti Academy';
-  if (pathname === '/insights') return 'Insights — Kai Prakriti';
-  if (pathname.startsWith('/insights/')) {
-    const slug = pathname.slice('/insights/'.length);
-    const insight = V14_INSIGHTS.find((i) => i.slug === slug);
-    return insight ? `${insight.title} — Kai Prakriti` : 'Insights — Kai Prakriti';
-  }
-  if (pathname === '/news') return 'News — Kai Prakriti';
-  if (pathname === '/faqs') return 'FAQs — Kai Prakriti';
-  if (pathname === '/contact') return 'Contact — Kai Prakriti';
-  if (pathname === '/admin-login') return 'Admin Login — Kai Prakriti';
-  if (pathname === '/admin') return 'Admin Dashboard — Kai Prakriti';
-  return 'Kai Prakriti — Sustainability & ESG Advisory';
 }
 
 function mapAdminPageToPath(page: PageId): string {
@@ -171,8 +138,9 @@ export default function App() {
 
   // Update document title & GA4 pageview on public route changes only (never track /admin* or PII)
   useEffect(() => {
-    const title = getPageTitle(pathname);
-    document.title = title;
+    const title = routeTitle(pathname);
+    applyRouteSeo(pathname);
+    document.getElementById('root')?.setAttribute('data-kp-mounted','true');
 
     const refreshAnalytics = () => trackPublicPage(pathname, title);
     const onStorage = (event: StorageEvent) => { if (event.key === ANALYTICS_CHOICE_KEY || event.key === null) { resetConsentFromOtherTab(); refreshAnalytics(); } };
@@ -249,12 +217,14 @@ export default function App() {
   if (pathname === '/admin-login') {
     return (
       <div className="min-h-screen w-full bg-white text-[#2F3020] font-sans">
+        <Suspense fallback={<div role="status" className="p-8 text-center">Loading secure portal…</div>}>
         <AdminLoginPage
           theme="verdant"
           mode="light"
           onLoginSuccess={handleAdminLoginSuccess}
           onNavigate={handleAdminNavigate}
         />
+        </Suspense>
       </div>
     );
   }
@@ -262,6 +232,7 @@ export default function App() {
   if (pathname === '/admin') {
     return (
       <div className="min-h-screen w-full bg-white text-[#2F3020] font-sans">
+        <Suspense fallback={<div role="status" className="p-8 text-center">Loading secure portal…</div>}>
         {adminGate === 'checking' ? (
           <div role="status" className="p-8 text-center text-[#264143]">Verifying your secure session…</div>
         ) : adminGate === 'error' ? (
@@ -282,48 +253,10 @@ export default function App() {
             onNavigate={handleAdminNavigate}
           />
         )}
+        </Suspense>
       </div>
     );
   }
 
-  // V14 Route Resolution
-  let view: React.ReactNode;
-
-  if (pathname === '/') {
-    view = <V14HomePage onNavigate={navigate} />;
-  } else if (pathname === '/advisory') {
-    view = <V14AdvisoryPage onNavigate={navigate} />;
-  } else if (pathname.startsWith('/advisory/')) {
-    const slug = pathname.slice('/advisory/'.length);
-    const service = V14_ADVISORY_SERVICES.find((s) => s.slug === slug);
-    view = service ? (
-      <V14AdvisoryDetailPage service={service} onNavigate={navigate} />
-    ) : (
-      <V14AdvisoryPage onNavigate={navigate} />
-    );
-  } else if (pathname === '/academy') {
-    view = <V14AcademyPage onNavigate={navigate} />;
-  } else if (pathname === '/academy/cbam') {
-    view = <V14AcademyCbamPage onNavigate={navigate} />;
-  } else if (pathname === '/insights') {
-    view = <V14InsightsPage onNavigate={navigate} />;
-  } else if (pathname.startsWith('/insights/')) {
-    const slug = pathname.slice('/insights/'.length);
-    const insight = V14_INSIGHTS.find((i) => i.slug === slug);
-    view = insight ? (
-      <V14InsightDetailPage insight={insight} onNavigate={navigate} />
-    ) : (
-      <V14InsightsPage onNavigate={navigate} />
-    );
-  } else if (pathname === '/news') {
-    view = <V14NewsPage onNavigate={navigate} />;
-  } else if (pathname === '/faqs') {
-    view = <V14FaqsPage onNavigate={navigate} />;
-  } else if (pathname === '/contact') {
-    view = <V14ContactPage queryString={search} onNavigate={navigate} />;
-  } else {
-    view = <V14HomePage onNavigate={navigate} />;
-  }
-
-  return <div className="kp-v14">{view}</div>;
+  return <PublicRoute pathname={pathname} search={search} onNavigate={navigate}/>;
 }

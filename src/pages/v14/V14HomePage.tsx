@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { V14_MEDIA } from '../../data/v14Media';
+import { V14_MEDIA, mediaSrcSet } from '../../data/v14Media';
 import {
   V14_ENGAGEMENT_STEPS,
   V14_HOME_TILES,
@@ -111,7 +111,9 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
           ref={heroImgRef}
           id="kp-landscape"
           className="kp-landscape"
-          src={V14_MEDIA.hills}
+          src={V14_MEDIA.hills} srcSet={mediaSrcSet(V14_MEDIA.hills)} sizes="100vw"
+          fetchPriority="high"
+          loading="eager"
           alt=""
           aria-hidden="true"
         />
@@ -124,8 +126,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
             <em>From the ground up.</em>
           </h1>
           <p>
-            Learn how to read sustainability data, put it to work in BRSR and CBAM reporting, or
-            get advice on your next disclosure.
+            Practical ESG advisory and professional learning for Indian teams. Prepare EU CBAM buyer data, BRSR evidence and Scope 1–3 greenhouse gas inventories.
           </p>
           {navLink('/contact?type=advisory', 'Request a Consultation ↗', 'pill')}{' '}
           {navLink('/academy/cbam', 'Explore the CBAM course ↗', 'link')}
@@ -153,7 +154,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
                 onNavigate(tile.path);
               }}
             >
-              <img width={600} height={480} loading="lazy" src={tile.image} alt={tile.alt} />
+              <img width={600} height={480} loading="lazy" src={tile.image} srcSet={mediaSrcSet(tile.image)} sizes="(max-width: 500px) 45vw, (max-width: 900px) 28vw, 240px" alt={tile.alt} />
               <V14TopicIcon id={tile.id} />
               <span>{tile.label}</span>
             </a>
@@ -282,12 +283,7 @@ export const V14HomePage: React.FC<V14HomePageProps> = ({ onNavigate }) => {
         </div>
       </section>
 
-      <V14Footer
-        onNavigate={onNavigate}
-        showMotionToggle={true}
-        motionEnabled={motionEnabled}
-        onToggleMotion={() => setMotionEnabled((prev) => !prev)}
-      />
+      <V14Footer onNavigate={onNavigate} />
     </div>
   );
 };

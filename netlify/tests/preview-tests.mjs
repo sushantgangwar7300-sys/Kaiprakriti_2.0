@@ -85,13 +85,20 @@ if (fs.existsSync(path.join(ROOT, 'dist'))) {
   scanFiles(path.join(ROOT, 'dist'))
 }
 
-// 2. Verify netlify.toml deep-link rewrites cover all 18 public routes without catch-all /* or broken /api/v1/* rewrite
+// 2. Verify exact generated deep-link rewrites without a wildcard swallowing API 404s.
 const toml = fs.readFileSync(path.join(ROOT, 'netlify.toml'), 'utf8')
 assert(!toml.includes('from = "/*"'), 'Must not use wildcard /* -> /index.html that swallows API 404s')
-assert(!toml.includes('to = "/.netlify/functions/api"'), 'Must not rewrite /api/v1/* to /.netlify/functions/api without path; Functions v2 config.path handles /api/v1/*')
-for (const r of ['/advisory', '/advisory/*', '/academy', '/academy/cbam', '/insights', '/insights/*', '/news', '/faqs', '/contact']) {
-  assert(toml.includes(`from = "${r}"`), `Missing netlify.toml rewrite for ${r}`)
+assert(!toml.includes('to = "/.netlify/functions/api"'), 'Functions v2 config.path handles /api/v1/*')
+const rewritePath = path.join(ROOT, 'dist', '_redirects')
+assert(fs.existsSync(rewritePath), 'Run npm run build: route-specific _redirects must exist')
+const rewriteRows = fs.readFileSync(rewritePath, 'utf8').split('\n').filter(line => line.trim() && !line.startsWith('#')).map(line => line.trim().split(/\s+/))
+assert(rewriteRows.every(([from]) => !from.includes('*') && !from.startsWith('/api/') && from !== '/health' && from !== '/ready'), 'No wildcard or API function may be routed to an HTML page')
+for (const r of PUBLIC_SOURCES.filter(p => p !== '/').concat(['/admin', '/admin-login'])) {
+  const found = rewriteRows.find(([from, target, status]) => from === r && target === '/_kp-seo/' + r.slice(1).replaceAll('/', '-') + '.html' && status === '200')
+  assert(found, 'Missing exact SEO deep-link rewrite for ' + r)
+  assert(fs.existsSync(path.join(ROOT, 'dist', found[1].slice(1))), 'Rewrite target must exist for ' + r)
 }
+assert(toml.includes('for = "/api/*"') && toml.includes('for = "/admin*"') && toml.includes('X-Robots-Tag = "noindex, nofollow"'), 'Private/API noindex header must remain configured')
 
 // 2b. Regression test: Hosted HTTPS Deploy Preview session + CSRF + __Host-kai Secure cookie + lead submission
 const httpsOrigin = 'https://deploy-preview-1--kaiprakritinew.netlify.app'
@@ -185,7 +192,7 @@ async function call(apiPath, data, expectedStatus = 200, extraHeaders = {}) {
 }
 
 try {
-  assert.equal(PUBLIC_SOURCES.length, 18)
+  assert.equal(PUBLIC_SOURCES.length, 20)
   await call('session')
   await call('unknown-endpoint', {}, 404)
 

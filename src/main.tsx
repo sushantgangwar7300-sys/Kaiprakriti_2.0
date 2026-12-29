@@ -32,7 +32,8 @@ if (typeof window !== 'undefined') {
   observer.observe(document.documentElement, { childList: true, subtree: true });
 }
 
-createRoot(document.getElementById('root')!).render(
+const rootElement=document.getElementById('root')!;
+createRoot(rootElement).render(
   <StrictMode>
     <LanguageProvider>
       <App />

@@ -1,3 +1,4 @@
+import { mediaSrcSet } from '../../data/v14Media';
 import React from 'react';
 import { V14AdvisoryService } from '../../data/v14Content';
 import { V14Footer, V14NavBar } from '../../components/v14/V14Layout';
@@ -97,7 +98,7 @@ export const V14AdvisoryDetailPage: React.FC<V14AdvisoryDetailPageProps> = ({
             width={600}
             height={480}
             loading="lazy"
-            src={service.paper.image}
+            src={service.paper.image} srcSet={mediaSrcSet(service.paper.image)} sizes="(max-width: 768px) 100vw, 600px"
             alt={service.paper.imageAlt}
           />
         </section>

@@ -13,11 +13,11 @@ export interface V15LeadJourney {
 
 export type V15LeadJourneyInput = Omit<V15LeadJourney, 'country'> & { consent: true };
 export interface V15LeadPayload {
-  name: string;
+  name?: string;
   email: string;
   phone?: string;
   profession?: string;
-  organisation: string;
+  organisation?: string;
   message: string;
   category: 'advisory' | 'general' | 'academy';
   source: string;

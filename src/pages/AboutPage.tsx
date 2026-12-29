@@ -259,8 +259,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({ onNavigate }) => {
             <Mail className="w-4 h-4 text-[#E99F4C] shrink-0" />
             <span>
               Official Inquiries:{' '}
-              <a href="mailto:Kaiprakriti@gmail.com" className="text-white font-medium hover:underline">
-                Kaiprakriti@gmail.com
+              <a href="mailto:operations@kaiprakriti.com" className="text-white font-medium hover:underline">
+                operations@kaiprakriti.com
               </a>
             </span>
           </div>

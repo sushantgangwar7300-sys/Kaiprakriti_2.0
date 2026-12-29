@@ -27,13 +27,15 @@ export const PUBLIC_SOURCES = [
   '/news',
   '/faqs',
   '/contact',
+  '/about',
+  '/privacy',
 ]
 
 const leadSchema = z.strictObject({
-  name: z.string().trim().min(2).max(90),
+  name: z.string().trim().max(120).optional().default(''),
   email: z.email().max(180),
   phone: z.string().trim().max(40).optional().default(''),
-  organisation: z.string().trim().max(125),
+  organisation: z.string().trim().max(125).optional().default(''),
   profession: z.string().trim().max(125).optional().default(''),
   journey: z.unknown().optional(),
   message: z.string().trim().max(800),
@@ -220,10 +222,12 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
     await limit('lead' + clientIp, 15)
     const a = leadSchema.parse(b)
     if (a.source === '/contact') {
-      ok(a.message.length > 0)
+      ok(a.name.length >= 2 && a.name.length <= 90 && a.message.length > 0)
     } else {
-      ok(a.category === 'academy' && a.topic !== 'general')
-      ok(a.organisation.length > 0 || a.phone.length > 0)
+      ok(a.category === 'academy' && a.topic !== 'general' && ['/', '/academy', '/academy/cbam'].includes(a.source))
+      ok(a.name.length > 0)
+      a.phone = a.phone.replace(/[() .\-]/g, '').replace(/\s/g, '')
+      ok(/^\+?[0-9]{7,15}$/.test(a.phone))
     }
     const uid = id()
     const dedup = digest(a.request)
@@ -243,7 +247,7 @@ export async function handleApi(db, c, req, { clientIp = 'unknown', countryCode 
     const res = await db.tx(async (sql) => {
       const inserted = await sql(
         'insert into leads(id,created,category,topic,source,consent,kid,sealed,dedup) values($1,$2,$3,$4,$5,$6,$7,$8,$9) on conflict(dedup) do nothing returning id',
-        [uid, now, a.category, a.topic, a.source, a.source === '/contact' ? 'enquiry-v1' : 'updates-v1', k.active, sealed, dedup],
+        [uid, now, a.category, a.topic, a.source, a.source === '/contact' ? 'enquiry-v1' : 'updates-v2', k.active, sealed, dedup],
       )
       if (inserted.length) {
         await enqueueLeadOutbox(sql, uid, now)

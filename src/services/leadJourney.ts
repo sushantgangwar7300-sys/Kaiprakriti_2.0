@@ -9,7 +9,7 @@ const PATHS = new Set([
   '/advisory/carbon-projects', '/advisory/esg-training', '/advisory/esg', '/academy',
   '/academy/cbam', '/insights', '/insights/cbam-buyer-request',
   '/insights/scope-3-purchases-freight', '/insights/workforce-reporting',
-  '/insights/brsr-evidence', '/news', '/faqs', '/contact',
+  '/insights/brsr-evidence', '/news', '/faqs', '/contact', '/about', '/privacy',
 ]);
 const REFERRER_DOMAINS = [
   'google.com', 'google.co.in', 'google.co.uk', 'bing.com', 'duckduckgo.com',

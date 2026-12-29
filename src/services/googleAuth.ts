@@ -56,6 +56,15 @@ export interface GoogleAuthState {
   email: string | null;
 }
 
+// Called only after the authorized admin dashboard mounts. The original
+// Firebase popup fallback remains available if GIS is unavailable.
+export function preloadGoogleIdentityServices(): void {
+  if (typeof window === 'undefined' || (window as any).google?.accounts?.oauth2 || document.querySelector('script[data-kp-gsi]')) return;
+  const script=document.createElement('script');
+  script.src='https://accounts.google.com/gsi/client';script.async=true;script.defer=true;script.setAttribute('data-kp-gsi','');
+  document.head.appendChild(script);
+}
+
 // Request token directly via modern Google Identity Services (GIS)
 const requestViaGIS = (): Promise<{ accessToken: string; email: string }> => {
   return new Promise((resolve, reject) => {

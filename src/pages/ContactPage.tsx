@@ -123,10 +123,10 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   <div>
                     <span className="text-[11px] text-[#264143]/60 font-semibold uppercase tracking-wider block">Official Advisory Correspondence</span>
                     <a
-                      href="mailto:Kaiprakriti@gmail.com"
+                      href="mailto:operations@kaiprakriti.com"
                       className="font-bold text-sm sm:text-base text-[#264143] hover:text-[#D96846] transition-colors break-all block"
                     >
-                      Kaiprakriti@gmail.com
+                      operations@kaiprakriti.com
                     </a>
                     <span className="text-[11px] text-[#264143]/70 block mt-0.5">
                       Direct scoping discussions, proposal requests & institutional engagements.
@@ -167,7 +167,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       className="inline-flex items-center gap-2 px-3.5 py-2 mt-1 rounded-xl bg-[#25D366] hover:bg-[#20BD5A] text-white text-xs font-semibold shadow-xs hover:shadow-md transition-all active:scale-95"
                     >
                       <WhatsAppIcon className="w-4 h-4 fill-white" />
-                      <span>Chat on WhatsApp (+91 7300513512)</span>
+                      <span>Chat on WhatsApp (+91 8077256498)</span>
                     </a>
                   </div>
                 </div>
@@ -222,7 +222,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                       className="px-6 py-3 rounded-xl text-xs font-semibold bg-[#25D366] hover:bg-[#20BD5A] text-white flex items-center justify-center gap-2 shadow-xs transition-colors"
                     >
                       <WhatsAppIcon className="w-4 h-4 fill-white" />
-                      <span>Chat on WhatsApp (+91 7300513512)</span>
+                      <span>Chat on WhatsApp (+91 8077256498)</span>
                     </a>
                     <button
                       onClick={() => {
@@ -358,7 +358,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
 
                   <div className="pt-2 flex items-center justify-center gap-1.5 text-[11px] text-[#264143]/65 text-center">
                     <Mail className="w-3.5 h-3.5 text-[#3E6B48] shrink-0" />
-                    <span>Inquiries are automatically dispatched to <strong>Kaiprakriti@gmail.com</strong></span>
+                    <span>Inquiries are handled by the Kai Prakriti team</span>
                   </div>
                 </form>
               )}

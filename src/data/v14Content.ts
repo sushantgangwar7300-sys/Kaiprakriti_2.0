@@ -11,6 +11,7 @@ export const V14_CONTACT_TOPICS = [
 
 export const V14_NAV_ITEMS = [
   { label: 'Home', path: '/' },
+  { label: 'About', path: '/about' },
   { label: 'Advisory', path: '/advisory' },
   { label: 'Academy', path: '/academy' },
   { label: 'Insights', path: '/insights' },

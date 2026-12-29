@@ -1,11 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { V14_NAV_ITEMS } from '../../data/v14Content';
-import { JourneyConsent } from './JourneyConsent';
-import { AnalyticsCookieConsent } from './AnalyticsCookieConsent';
+import { V14PrivacyPreferences } from './V14PrivacyPreferences';
 
-const UPLOADED_LOGO_URL = '/assets/aistudio/Gemini_Generated_Image_k4gci8k4gci8k4gc_180c18ea.png';
+const UPLOADED_LOGO_URL = '/media/logo-256.webp';
 export const GMAIL_COMPOSE_URL =
-  'https://mail.google.com/mail/?view=cm&fs=1&to=KaiPrakriti@gmail.com';
+  'https://mail.google.com/mail/?view=cm&fs=1&to=operations@kaiprakriti.com';
 
 export interface V14NavProps {
   currentPath: string;
@@ -30,7 +29,7 @@ export const V14Logo: React.FC<{ onNavigate: (path: string) => void }> = ({ onNa
       <img
         className="logo-img"
         src={UPLOADED_LOGO_URL}
-        alt="Kai Prakriti logo"
+        alt="Kai Prakriti logo" width={48} height={48}
         referrerPolicy="no-referrer"
       />
     </span>
@@ -61,8 +60,22 @@ export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) =>
 
   return (
     <>
+    <a className="kp-launch-banner" href="/academy/cbam#cbam-interest" aria-label="CBAM Practical Masterclass launching soon — register your interest" onClick={e=>{e.preventDefault();handleNavClick('/academy/cbam#cbam-interest')}}>
+      <span className="kp-launch-track" aria-hidden="true">
+        {[0,1].map(group=><span className="kp-launch-group" key={group}>{[0,1,2,3].map(i=><span key={i}>CBAM Practical Masterclass launching soon</span>)}</span>)}
+      </span>
+    </a>
     <nav className="kp-nav" aria-label="Main">
-      <div className="kp-nav-spacer" aria-hidden="true" />
+      <a
+        className="kp-nav-spacer kp-nav-whatsapp"
+        href={WHATSAPP_URL}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Chat directly on WhatsApp (+91 8077256498)"
+        title="Chat on WhatsApp"
+      >
+        <WhatsAppIcon size={23} />
+      </a>
       <V14Logo onNavigate={handleNavClick} />
       <div className="kp-nav-links">
         {V14_NAV_ITEMS.map((item) => (
@@ -138,14 +151,13 @@ export const V14NavBar: React.FC<V14NavProps> = ({ currentPath, onNavigate }) =>
         </div>
       )}
     </nav>
-    <AnalyticsCookieConsent />
-    <JourneyConsent currentPath={currentPath} />
+    <V14PrivacyPreferences currentPath={currentPath}/>
     </>
   );
 };
 
 export const LINKEDIN_URL = 'https://www.linkedin.com/company/kaiprakriti-esg-advisory/';
-export const WHATSAPP_URL = 'https://wa.me/917300513512';
+export const WHATSAPP_URL = 'https://wa.me/918077256498';
 
 export const LinkedInIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
@@ -161,10 +173,7 @@ export const WhatsAppIcon: React.FC<{ size?: number }> = ({ size = 18 }) => (
 
 export const V14Footer: React.FC<{
   onNavigate: (path: string) => void;
-  showMotionToggle?: boolean;
-  motionEnabled?: boolean;
-  onToggleMotion?: () => void;
-}> = ({ onNavigate, showMotionToggle, motionEnabled, onToggleMotion }) => {
+}> = ({ onNavigate }) => {
   const link = (path: string, label: string) => (
     <a
       href={path}
@@ -202,7 +211,7 @@ export const V14Footer: React.FC<{
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Chat with Kai Prakriti on WhatsApp"
-                title="WhatsApp — +91 7300513512"
+                title="WhatsApp — +91 8077256498"
               >
                 <WhatsAppIcon size={18} />
               </a>
@@ -221,11 +230,13 @@ export const V14Footer: React.FC<{
             {link('/insights', 'Field guides')}
             {link('/news', 'News')}
             {link('/faqs', 'FAQs')}
+            {link('/about', 'About')}
+            {link('/privacy', 'Privacy')}
           </div>
           <div>
             <h2>Official correspondence</h2>
             <a href={GMAIL_COMPOSE_URL} target="_blank" rel="noopener noreferrer">
-              KaiPrakriti@gmail.com
+              operations@kaiprakriti.com
             </a>
             <a
               className="footer-channel-link"
@@ -234,26 +245,16 @@ export const V14Footer: React.FC<{
               rel="noopener noreferrer"
             >
               <WhatsAppIcon size={16} />
-              <span>WhatsApp +91 7300513512 ↗</span>
+              <span>WhatsApp +91 8077256498 ↗</span>
             </a>
             {link('/contact', 'Contact us')}
             <span>India</span>
           </div>
         </div>
-        <AnalyticsCookieConsent settings />
-        <JourneyConsent currentPath={typeof window !== 'undefined' ? window.location.pathname : '/'} settings />
+        <V14PrivacyPreferences currentPath={typeof window !== 'undefined' ? window.location.pathname : '/'} settings />
         <div className="baseline">
-          <span>© Kai Prakriti</span>
-          {showMotionToggle && onToggleMotion && (
-            <button
-              type="button"
-              id="kp-motion"
-              aria-controls="kp-landscape"
-              onClick={onToggleMotion}
-            >
-              {motionEnabled ? 'Disable background motion' : 'Enable background motion'}
-            </button>
-          )}
+          <div className="kp-footer-identity"><span>© Kai Prakriti</span><span className="kp-footer-legal">Kaiprakriti Sustainability Advisory</span></div>
+
           <a
             href="/"
             onClick={(e) => {
@@ -271,7 +272,7 @@ export const V14Footer: React.FC<{
         href={WHATSAPP_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Chat directly on WhatsApp (+91 7300513512)"
+        aria-label="Chat directly on WhatsApp (+91 8077256498)"
         title="Chat on WhatsApp"
       >
         <WhatsAppIcon size={26} />

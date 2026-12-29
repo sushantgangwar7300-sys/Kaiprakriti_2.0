@@ -1,5 +1,5 @@
 import React from 'react';
-import { V14_MEDIA } from '../../data/v14Media';
+import { V14_MEDIA, mediaSrcSet } from '../../data/v14Media';
 import { V14_FAQ_ITEMS } from '../../data/v14Content';
 import { V14Footer, V14NavBar } from '../../components/v14/V14Layout';
 
@@ -80,7 +80,7 @@ export const V14FaqsPage: React.FC<V14FaqsPageProps> = ({ onNavigate }) => {
             width={600}
             height={480}
             loading="lazy"
-            src={V14_MEDIA.topic4}
+            src={V14_MEDIA.topic4} srcSet={mediaSrcSet(V14_MEDIA.topic4)} sizes="(max-width: 768px) 100vw, 600px"
             alt="Learner taking notes beside a laptop"
           />
         </section>

@@ -7,8 +7,8 @@
 @layer base {
   :root {
     --font-serif: 'Fraunces', serif;
-    --font-sans: 'Overpass', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    --font-mono: 'IBM Plex Mono', monospace;
+    --font-sans: 'Overpass', system-ui, -apple-system, sans-serif;
+    --font-mono: ui-monospace, monospace;
   }
 
   html {
@@ -49,11 +49,11 @@
 }
 
 .font-sans {
-  font-family: 'Overpass', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-family: 'Overpass', system-ui, -apple-system, sans-serif;
 }
 
 .font-mono {
-  font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: ui-monospace, SFMono-Regular, monospace;
 }
 
 /* Custom scrollbar */
@@ -94,7 +94,7 @@
   width: 100%;
   background: radial-gradient(ellipse 68% 580px at 85% 0%, #19313285, transparent), #080b0c;
   color: #f2f3ed;
-  font: 16px/1.55 Arial, sans-serif;
+  font: 16px/1.55 'Overpass', Arial, sans-serif;
   display: flex;
   flex-direction: column;
   overflow-x: hidden;
@@ -300,7 +300,7 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
-  font: bold 25px Georgia, serif;
+  font: bold 25px 'Fraunces', Georgia, serif;
   letter-spacing: -1px;
   gap: 9px;
   text-decoration: none;
@@ -357,7 +357,7 @@
   background: var(--lime);
   color: var(--ink);
   padding: 15px 24px;
-  font: bold 15px Arial, sans-serif;
+  font: bold 15px 'Overpass', Arial, sans-serif;
   line-height: 1.2;
 }
 
@@ -371,7 +371,7 @@
 }
 
 .kp-v14 small {
-  font: 600 11px/1.6 Arial, sans-serif;
+  font: 600 11px/1.6 'Overpass', Arial, sans-serif;
   letter-spacing: 1.7px;
   display: inline-block;
 }
@@ -379,13 +379,13 @@
 .kp-v14 h1,
 .kp-v14 h2,
 .kp-v14 h3 {
-  font-family: Georgia, serif;
+  font-family: 'Fraunces', Georgia, serif;
   font-weight: normal;
   margin: 26px 0;
 }
 
 .kp-v14 header.kp-hero h1 {
-  font: normal clamp(48px, 7.7vw, 144px)/1 Georgia, serif;
+  font: normal clamp(48px, 7.7vw, 144px)/1 'Fraunces', Georgia, serif;
   letter-spacing: -0.055em;
   margin: 26px 0;
 }
@@ -454,7 +454,7 @@
 
 .kp-v14 .inside p,
 .kp-v14 .feature p {
-  font: normal clamp(16px, 1.2vw, 20px)/1.7 Arial, sans-serif;
+  font: normal clamp(16px, 1.2vw, 20px)/1.7 'Overpass', Arial, sans-serif;
   color: #c2cfcc;
   max-width: 58ch;
   margin: 0 0 28px;
@@ -490,7 +490,7 @@
 }
 
 .kp-v14 .feature h2 {
-  font: 500 clamp(32px, 3.35vw, 56px)/1.18 Georgia, serif;
+  font: 500 clamp(32px, 3.35vw, 56px)/1.18 'Fraunces', Georgia, serif;
   letter-spacing: -0.026em;
   margin: 18px 0 24px;
 }
@@ -498,7 +498,7 @@
 /* Field Guide Feature — Syne / Space Grotesk Geometric Display */
 .kp-v14 .field-feature .field-kicker {
   display: inline-block;
-  font: 700 clamp(12px, 1.1vw, 15px)/1.2 'Syne', sans-serif;
+  font: 700 clamp(12px, 1.1vw, 15px)/1.2 'Overpass', sans-serif;
   letter-spacing: 0.24em;
   text-transform: uppercase;
   background: linear-gradient(90deg, #dbfa86 0%, #6ee7b7 45%, #e5c675 75%, #dbfa86 100%);
@@ -519,13 +519,13 @@
 }
 
 .kp-v14 .field-feature h2 {
-  font: 700 clamp(32px, 3.6vw, 56px)/1.1 'Syne', sans-serif;
+  font: 700 clamp(32px, 3.6vw, 56px)/1.1 'Overpass', sans-serif;
   letter-spacing: -0.03em;
   color: #f8faf9;
 }
 
 .kp-v14 .field-feature p {
-  font: 400 clamp(16px, 1.25vw, 20px)/1.68 'Space Grotesk', sans-serif;
+  font: 400 clamp(16px, 1.25vw, 20px)/1.68 'Overpass', sans-serif;
   color: #cbd7d3;
 }
 
@@ -534,7 +534,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 600 clamp(15px, 1.15vw, 18px)/1.3 'Space Grotesk', sans-serif;
+  font: 600 clamp(15px, 1.15vw, 18px)/1.3 'Overpass', sans-serif;
   letter-spacing: 0.03em;
   color: #e8ff9c;
   text-decoration: none;
@@ -698,7 +698,7 @@
   color: #fff;
   text-decoration: none;
   box-shadow: 0 12px 28px #2b3a3224;
-  font: 500 clamp(19px, 1.55vw, 27px)/1.18 Georgia, serif;
+  font: 500 clamp(19px, 1.55vw, 27px)/1.18 'Fraunces', Georgia, serif;
   transition: transform 0.3s;
 }
 
@@ -764,7 +764,7 @@
 
 .kp-v14 .row h2,
 .kp-v14 .bulletin h3 {
-  font: normal clamp(27px, 2.7vw, 50px)/1.09 Georgia, serif;
+  font: normal clamp(27px, 2.7vw, 50px)/1.09 'Fraunces', Georgia, serif;
   letter-spacing: -0.03em;
   margin: 0;
 }
@@ -1044,7 +1044,7 @@
 .kp-v14 .learn h2,
 .kp-v14 .how h2,
 .kp-v14 .inside .learn h1 {
-  font: normal clamp(40px, 4.9vw, 80px)/1.08 Georgia, serif;
+  font: normal clamp(40px, 4.9vw, 80px)/1.08 'Fraunces', Georgia, serif;
   letter-spacing: -0.04em;
   margin: 24px 0;
 }
@@ -1110,7 +1110,7 @@
   border: 1px solid #8c9f97;
   border-radius: 8px;
   padding: 11px;
-  font: 16px Arial, sans-serif;
+  font: 16px 'Overpass', Arial, sans-serif;
   color: #16312a;
   background: #ffffff;
 }
@@ -1219,7 +1219,7 @@
 
 .kp-v14 .thanks-secondary a {
   color: #103831;
-  font: 600 14px/1.3 Arial, sans-serif;
+  font: 600 14px/1.3 'Overpass', Arial, sans-serif;
   text-decoration: underline;
   text-underline-offset: 4px;
   text-decoration-color: rgba(16, 56, 49, 0.35);
@@ -1287,7 +1287,7 @@
   left: 8px;
   top: 22px;
   color: var(--lime);
-  font: 700 14px/1 Arial, sans-serif;
+  font: 700 14px/1 'Overpass', Arial, sans-serif;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), color 0.22s ease;
 }
 
@@ -1449,7 +1449,7 @@
   background: #0b2021;
   color: #ffffff;
   border-radius: 999px;
-  font: 13px Arial, sans-serif;
+  font: 13px 'Overpass', Arial, sans-serif;
   cursor: pointer;
   transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease;
 }
@@ -1603,7 +1603,7 @@
 }
 
 .kp-v14 .challenge-card-idx {
-  font: 700 13px Arial, sans-serif;
+  font: 700 13px 'Overpass', Arial, sans-serif;
   color: #07100e;
   background: linear-gradient(135deg, #dbfa86 0%, #7be0a7 100%);
   border-radius: 999px;
@@ -1625,7 +1625,7 @@
 }
 
 .kp-v14 .challenge-card h3 {
-  font: 400 clamp(22px, 1.9vw, 27px)/1.18 Georgia, serif;
+  font: 400 clamp(22px, 1.9vw, 27px)/1.18 'Fraunces', Georgia, serif;
   color: #ffffff;
   margin: 0 0 12px;
   letter-spacing: -0.02em;
@@ -1665,7 +1665,7 @@
 
 .kp-v14 .challenge-meta strong {
   display: block;
-  font: 600 13px/1.35 Arial, sans-serif;
+  font: 600 13px/1.35 'Overpass', Arial, sans-serif;
   color: #eef5f2;
 }
 
@@ -1719,7 +1719,7 @@
   background: #171f1f;
   color: #ffffff;
   border: 1px solid #94b69e55;
-  font: 15px Arial, sans-serif;
+  font: 15px 'Overpass', Arial, sans-serif;
 }
 
 .kp-v14 .kp-filters button[aria-pressed="true"] {
@@ -1807,7 +1807,7 @@
   padding: 10px 12px;
   border: 0;
   border-radius: 8px;
-  font: 16px Arial, sans-serif;
+  font: 16px 'Overpass', Arial, sans-serif;
   background: #ffffff;
   color: #102e30;
 }
@@ -1855,7 +1855,7 @@
 }
 
 .kp-v14 .firm h2 {
-  font: 600 12px/1.5 Arial, sans-serif;
+  font: 600 12px/1.5 'Overpass', Arial, sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.13em;
   color: var(--lime);
@@ -1867,7 +1867,7 @@
   display: block;
   width: fit-content;
   color: inherit;
-  font: 16px/1.52 Arial, sans-serif;
+  font: 16px/1.52 'Overpass', Arial, sans-serif;
   padding: 6px 0;
   text-decoration: none;
   overflow-wrap: anywhere;
@@ -1912,7 +1912,7 @@
   border-radius: 30px;
   padding: 10px 14px;
   color: #dae5df;
-  font: 14px Arial, sans-serif;
+  font: 14px 'Overpass', Arial, sans-serif;
 }
 
 .kp-v14 .footer-socials {
@@ -1982,7 +1982,7 @@
   background: #0e2425;
   color: #f3f7f5;
   text-decoration: none;
-  font: 600 15px/1.2 Arial, sans-serif;
+  font: 600 15px/1.2 'Overpass', Arial, sans-serif;
   transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
 }
 
@@ -2182,7 +2182,7 @@
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 900px) {
   .kp-v14 nav.kp-nav {
     position: relative;
     display: grid;
@@ -2191,11 +2191,28 @@
     gap: 10px;
     padding-bottom: 14px;
   }
-  .kp-v14 .kp-nav-spacer {
-    display: block;
+  /* The spare header cell becomes the mobile WhatsApp contact. Unlike the
+     floating control it cannot obscure lesson or consent text while scrolling. */
+  .kp-v14 nav .kp-nav-whatsapp {
+    display: inline-flex;
     width: 44px;
     height: 44px;
+    align-items: center;
+    justify-content: center;
+    justify-self: start;
+    border-radius: 10px;
+    background: #25d366;
+    color: #062111;
+    border: 1px solid #25d366;
+    text-decoration: none;
   }
+  .kp-v14 nav .kp-nav-whatsapp:hover,
+  .kp-v14 nav .kp-nav-whatsapp:focus-visible {
+    border-color: #f3f7f5;
+    outline: 3px solid #f3f7f5;
+    outline-offset: 2px;
+  }
+  .kp-v14 .kp-wa-fab { display: none; }
   .kp-v14 nav .logo {
     justify-self: center;
     justify-content: center;
@@ -2255,7 +2272,7 @@
     min-height: 44px;
     padding: 10px 12px;
     border-radius: 8px;
-    font: 500 15px/1.2 Arial, sans-serif;
+    font: 500 15px/1.2 'Overpass', Arial, sans-serif;
     color: #eef4f1;
     text-decoration: none;
     transition: background 0.18s ease, color 0.18s ease;
@@ -2404,3 +2421,76 @@ a[href*="netlify.com"],
   height: 0 !important;
   clip: rect(0, 0, 0, 0) !important;
 }
+
+/* CAPA: accessible, non-modal, compact optional consent and single-copy scenario cards. */
+.kp-optional-banner{position:fixed;z-index:100;left:clamp(10px,4vw,40px);right:clamp(10px,4vw,40px);bottom:12px;max-width:850px;margin:auto;padding:12px 14px;background:#f7f6ed;color:#102e30;border:1px solid #78968c;border-radius:14px;box-shadow:0 8px 40px #0005;font:14px/1.4 Overpass,Arial,sans-serif;max-height:45vh;overflow:auto;overscroll-behavior:contain;}
+.kp-optional-banner p{margin:0 0 8px;font-size:14px;line-height:1.35}
+.kp-optional-banner a,.kp-v14 .kp-privacy-settings a,.kp-v14 .kp-form-privacy a{text-decoration:underline;text-underline-offset:3px}
+.kp-consent-actions{display:flex;flex-wrap:wrap;gap:8px}
+.kp-consent-actions button,.kp-consent-choices button{min-height:44px;min-width:44px;flex:1 1 auto;padding:8px 10px;border:1px solid #264143;border-radius:8px;color:#102e30;background:#fff;font:600 13px/1.2 Overpass,Arial,sans-serif}
+.kp-consent-actions button:last-child{background:transparent}
+.kp-consent-choices{display:grid;gap:10px;padding-block:12px}
+.kp-consent-choices label{display:flex;align-items:flex-start;gap:10px;min-height:44px;font-size:14px}
+.kp-consent-choices input{width:24px;height:24px;flex:0 0 24px;accent-color:#274b3c}
+.kp-consent-choices small{display:block;margin:4px 0;font:13px/1.4 Overpass,Arial,sans-serif;text-transform:none;letter-spacing:normal}
+.kp-v14 .kp-privacy-settings{margin-block:18px;padding:10px 0}.kp-v14 .kp-privacy-settings summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.kp-v14 .kp-form-privacy{font-size:14px;line-height:1.5}
+/* Academy form uses an ivory surface; the global lime link color is for dark sections. */
+.kp-v14 .interest .kp-form-privacy a:not(.pill),.kp-optional-banner a{color:#155548;text-decoration:underline;opacity:1}
+.kp-v14 .interest .kp-form-privacy a:not(.pill):hover,.kp-optional-banner a:hover{color:#103831;opacity:1}
+.kp-v14 .interest .kp-form-privacy a:not(.pill):focus-visible{outline:3px solid #155548;outline-offset:3px}
+html:has(.kp-optional-banner){scroll-padding-bottom:180px}body:has(.kp-optional-banner){padding-bottom:160px}
+.kp-v14 .kp-nav-links a,.kp-v14 .kp-mobile-dropdown a,.kp-v14 .pill,.kp-v14 button,.kp-v14 .footer-socials a,.kp-v14 .footer-channel-link,.kp-v14 .glass input:not([type=checkbox]):not([hidden]),.kp-v14 .glass select,.kp-v14 .interest input:not([type=checkbox]):not([hidden]),.kp-v14 .interest select{min-height:44px;min-width:44px;box-sizing:border-box}
+.kp-v14 .kp-nav-links a,.kp-v14 .kp-mobile-dropdown a,.kp-v14 .pill,.kp-v14 .footer-socials a{display:inline-flex;align-items:center}
+.kp-v14 .check{min-height:44px;display:flex;align-items:center;gap:10px}.kp-v14 .check input{width:24px;height:24px;flex:0 0 24px}
+.kp-v14 .capa-challenge{opacity:1!important;transform:none!important;}
+.kp-v14 .capa-challenge .challenge-intro,.kp-v14 .capa-challenge .challenge-controls,.kp-v14 .capa-challenge .challenge-card{opacity:1!important;transform:none!important;animation:none!important}
+.kp-v14 .capa-challenge-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:stretch}
+.kp-v14 .capa-challenge-grid .challenge-card{width:auto!important;min-width:0!important;max-width:none!important;flex:auto!important;height:auto!important;min-height:0!important;overflow-wrap:anywhere;box-sizing:border-box}
+.kp-v14 .capa-challenge .challenge-meta{grid-template-columns:1fr!important}.kp-v14 .capa-challenge .challenge-meta strong{white-space:normal;overflow-wrap:anywhere}
+.kp-v14 .capa-challenge-grid .challenge-card-link{min-height:44px;display:inline-flex;align-items:center}
+@media(max-width:768px){.kp-v14 .capa-challenge-grid{display:grid;grid-template-columns:repeat(4,minmax(100%,1fr));overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;overscroll-behavior-inline:contain;padding:4px 2px 10px}.kp-v14 .capa-challenge-grid .challenge-card{scroll-snap-align:start;min-width:0!important;padding:20px!important}.kp-optional-banner{bottom:8px;max-height:38vh}.kp-consent-actions button{flex:1 1 0;min-width:0}}
+@media(prefers-reduced-motion:reduce){.kp-v14 .capa-challenge-grid{display:grid;grid-template-columns:1fr;overflow:visible;scroll-snap-type:none}.kp-v14 .capa-challenge-grid .challenge-card{animation:none!important;transition:none!important}}
+
+.kp-v14 .footgrid a:not(.logo){min-height:44px;display:flex;align-items:center;width:fit-content;max-width:100%;overflow-wrap:anywhere}
+.kp-v14 .hero-enter .link{display:inline-flex;align-items:center;min-height:44px}
+.kp-v14 .kp-mobile-toggle:focus-visible,.kp-optional-banner button:focus-visible,.kp-optional-banner a:focus-visible,.kp-optional-banner input:focus-visible{outline:3px solid #176e5e;outline-offset:3px}
+.kp-v14 :focus-visible{scroll-margin-bottom:190px}
+.kp-v14 .inside,.kp-v14 .paper,.kp-v14 .glass,.kp-v14 .interest,.kp-v14 .thanks-summary{min-width:0;overflow-wrap:anywhere}
+.kp-v14 img{max-width:100%}
+@media(max-width:600px){
+ .kp-v14 header.kp-hero{min-height: min(88svh,680px);justify-content:flex-start;padding:12px 6% 28px}
+ .kp-v14 header.kp-hero main{padding:30px 0 24px}
+ .kp-v14 header.kp-hero h1{font-size:clamp(34px,10.5vw,53px);line-height:1.08;letter-spacing:-.035em;margin:20px 0}
+ .kp-v14 header.kp-hero main p{font-size:16px;line-height:1.48;margin-bottom:18px}
+ .kp-v14 .hero-enter .pill,.kp-v14 .hero-enter .link{margin:0 0 8px;display:flex;max-width:100%;width:fit-content;min-height:44px;align-items:center;padding-block:10px}
+ .kp-v14 .inside h1{font-size:clamp(34px,9vw,52px)}
+ .kp-v14 .inside h2{font-size:clamp(29px,7vw,43px)}
+ .kp-v14 .kp-nav-mobile a{min-height:44px}
+}
+
+@media(max-width:400px) and (max-height:700px){.kp-v14 header.kp-hero main{padding:14px 0 12px}.kp-v14 header.kp-hero h1{font-size:34px;margin:12px 0}.kp-v14 header.kp-hero main p{line-height:1.42;margin-bottom:12px}.kp-optional-banner{padding:10px}.kp-optional-banner p{font-size:13px}}
+
+
+/* Thin clickable launch strip with an accessible link and reduced-motion fallback. */
+.kp-v14 .kp-launch-banner {
+  position:relative; z-index:3; display:block; overflow:hidden; min-width:0; max-width:none; width:100vw; box-sizing:border-box;
+  margin:0 calc(50% - 50vw) 8px; padding:0; background:#174ea6; color:#fff; border:0;
+  border-radius:0; text-decoration:none; font:700 13px/30px Overpass,sans-serif; white-space:nowrap;
+}
+.kp-v14 .kp-launch-track { display:flex; width:max-content; animation:kp-launch-scroll 24s linear infinite; pointer-events:none; }
+.kp-v14 .kp-launch-group { display:flex; flex:none; align-items:center; min-width:100vw; justify-content:space-around; gap:3rem; padding-right:3rem; }
+.kp-v14 .kp-launch-banner:hover .kp-launch-track,.kp-v14 .kp-launch-banner:focus .kp-launch-track { animation-play-state:paused; }
+.kp-v14 .kp-launch-banner:hover { opacity:1; }
+.kp-v14 .kp-launch-banner:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+.kp-v14 header.kp-hero:has(> .kp-launch-banner),.kp-v14 .mast:has(> .kp-launch-banner) { padding-top:0; }
+@keyframes kp-launch-scroll { to { transform:translateX(-50%); } }
+@media(prefers-reduced-motion:reduce) {
+ .kp-v14 .kp-launch-track { animation:none; width:100%; justify-content:center; }
+ .kp-v14 .kp-launch-group { min-width:0; padding:0; gap:0; }
+ .kp-v14 .kp-launch-group:not(:first-child),.kp-v14 .kp-launch-group span:not(:first-child) { display:none; }
+ .kp-v14 .kp-launch-banner { white-space:normal; text-align:center; line-height:1.3; padding:6px; }
+}
+
+.kp-v14 .kp-footer-identity { display:grid; gap:4px; min-width:0; text-align:left; }
+.kp-v14 .kp-footer-legal { font-size:13px; line-height:1.4; color:#c5d6ce; overflow-wrap:anywhere; }

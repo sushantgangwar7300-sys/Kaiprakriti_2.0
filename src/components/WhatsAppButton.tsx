@@ -15,9 +15,9 @@ export const WhatsAppIcon: React.FC<{ className?: string }> = ({ className = 'w-
   </svg>
 );
 
-export const WHATSAPP_PHONE_DISPLAY = '+91 7300513512';
-export const WHATSAPP_PHONE_RAW = '917300513512';
-export const WHATSAPP_URL = 'https://wa.me/917300513512?text=Hi';
+export const WHATSAPP_PHONE_DISPLAY = '+91 8077256498';
+export const WHATSAPP_PHONE_RAW = '918077256498';
+export const WHATSAPP_URL = 'https://wa.me/918077256498?text=Hi';
 
 export const WhatsAppFloatingButton: React.FC = () => {
   return (
@@ -29,7 +29,7 @@ export const WhatsAppFloatingButton: React.FC = () => {
         href={WHATSAPP_URL}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label="Chat on WhatsApp with Kai Prakriti (+91 7300513512)"
+        aria-label="Chat on WhatsApp with Kai Prakriti (+91 8077256498)"
         className="relative flex items-center gap-2.5 bg-[#25D366] hover:bg-[#20BD5A] text-white p-3.5 sm:px-4 sm:py-3 rounded-full shadow-[0_8px_25px_rgba(37,211,102,0.45)] hover:shadow-[0_12px_32px_rgba(37,211,102,0.6)] active:scale-95 transition-all duration-300 border-2 border-white/30"
       >
         {/* Pulsing beacon indicator */}
@@ -42,7 +42,7 @@ export const WhatsAppFloatingButton: React.FC = () => {
         
         <div className="hidden sm:flex flex-col text-left leading-tight pr-1">
           <span className="text-[10px] font-medium text-white/90 uppercase tracking-wider">Direct WhatsApp</span>
-          <span className="text-xs font-bold tracking-tight text-white">+91 7300513512</span>
+          <span className="text-xs font-bold tracking-tight text-white">+91 8077256498</span>
         </div>
 
         {/* Hover Tooltip for mobile / desktop expanding hint */}
